@@ -6,23 +6,28 @@ using UnityEngine;
 /// </summary>
 public class GameNetworkCallbacks : MonoBehaviour
 {
-    private void OnEnable()
+    private bool _subscribed;
+
+    private void Update()
     {
-        if (NetworkManager.Instance != null)
+        if (!_subscribed && NetworkManager.Instance != null)
         {
             NetworkManager.Instance.OnPlayerJoined += HandlePlayerJoined;
             NetworkManager.Instance.OnPlayerLeft += HandlePlayerLeft;
             NetworkManager.Instance.OnShutdown += HandleShutdown;
+            _subscribed = true;
+            enabled = false; // stop polling
         }
     }
 
     private void OnDisable()
     {
-        if (NetworkManager.Instance != null)
+        if (_subscribed && NetworkManager.Instance != null)
         {
             NetworkManager.Instance.OnPlayerJoined -= HandlePlayerJoined;
             NetworkManager.Instance.OnPlayerLeft -= HandlePlayerLeft;
             NetworkManager.Instance.OnShutdown -= HandleShutdown;
+            _subscribed = false;
         }
     }
 
