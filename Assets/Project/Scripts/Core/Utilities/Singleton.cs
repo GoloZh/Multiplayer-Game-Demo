@@ -54,13 +54,6 @@ public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
         }
     }
 
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-    private static void ResetStatics()
-    {
-        applicationIsQuitting = false;
-        instance = null;
-    }
-
     protected virtual void OnApplicationQuit()
     {
         applicationIsQuitting = true;
