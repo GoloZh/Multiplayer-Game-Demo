@@ -10,15 +10,39 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
     [SerializeField] private NetworkObject tankPrefab;
     [SerializeField] private Transform[] spawnPoints;
 
+    private void Awake()
+    {
+        Debug.Log("PlayerSpawner: Awake called");
+    }
+
+    private void Start()
+    {
+        Debug.Log($"PlayerSpawner: Start called, tankPrefab={tankPrefab != null}");
+    }
+
     /// <summary>
     /// 玩家加入时调用
     /// </summary>
     public void PlayerJoined(PlayerRef player)
     {
-        if (Runner == null) return;
+        Debug.Log($"PlayerSpawner: PlayerJoined called for player {player}");
+
+        if (Runner == null)
+        {
+            Debug.LogError("PlayerSpawner: Runner is null!");
+            return;
+        }
+
+        Debug.Log($"PlayerSpawner: Runner.IsServer={Runner.IsServer}");
 
         // 只在 Host/Server 上生成玩家
         if (!Runner.IsServer) return;
+
+        if (tankPrefab == null)
+        {
+            Debug.LogError("PlayerSpawner: tankPrefab is null! Please assign it in Inspector.");
+            return;
+        }
 
         Debug.Log($"PlayerSpawner: Spawning tank for player {player}");
 
@@ -36,7 +60,7 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
 
         if (tankInstance != null)
         {
-            Debug.Log($"PlayerSpawner: Tank spawned for player {player}");
+            Debug.Log($"PlayerSpawner: Tank spawned for player {player} at {spawnPosition}");
         }
         else
         {
@@ -49,9 +73,9 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
     /// </summary>
     public void PlayerLeft(PlayerRef player)
     {
-        if (Runner == null) return;
+        Debug.Log($"PlayerSpawner: PlayerLeft called for player {player}");
 
-        Debug.Log($"PlayerSpawner: Player {player} left, despawning tank");
+        if (Runner == null) return;
 
         // 查找并销毁该玩家的所有网络对象
         foreach (var networkObject in Runner.GetAllNetworkObjects())
