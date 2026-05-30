@@ -12,9 +12,9 @@ public class GameNetworkCallbacks : MonoBehaviour
     {
         if (!_subscribed && NetworkManager.Instance != null)
         {
-            NetworkManager.Instance.OnPlayerJoined += HandlePlayerJoined;
-            NetworkManager.Instance.OnPlayerLeft += HandlePlayerLeft;
-            NetworkManager.Instance.OnShutdown += HandleShutdown;
+            NetworkManager.Instance.OnPlayerJoinedEvent += HandlePlayerJoined;
+            NetworkManager.Instance.OnPlayerLeftEvent += HandlePlayerLeft;
+            NetworkManager.Instance.OnShutdownEvent += HandleShutdown;
             _subscribed = true;
             enabled = false; // stop polling
         }
@@ -24,9 +24,9 @@ public class GameNetworkCallbacks : MonoBehaviour
     {
         if (_subscribed && NetworkManager.Instance != null)
         {
-            NetworkManager.Instance.OnPlayerJoined -= HandlePlayerJoined;
-            NetworkManager.Instance.OnPlayerLeft -= HandlePlayerLeft;
-            NetworkManager.Instance.OnShutdown -= HandleShutdown;
+            NetworkManager.Instance.OnPlayerJoinedEvent -= HandlePlayerJoined;
+            NetworkManager.Instance.OnPlayerLeftEvent -= HandlePlayerLeft;
+            NetworkManager.Instance.OnShutdownEvent -= HandleShutdown;
             _subscribed = false;
         }
     }
