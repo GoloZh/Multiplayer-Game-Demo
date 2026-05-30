@@ -148,12 +148,25 @@ public class NetworkDebugUI : MonoBehaviour
         }
     }
 
-    // 按 Tab 键切换显示/隐藏
+    // 按 Tab 键切换显示/隐藏，同时切换鼠标锁定
     private void Update()
     {
         if (Input.GetKeyDown(KeyCode.Tab))
         {
             showUI = !showUI;
+
+            if (showUI)
+            {
+                // 显示UI时，解锁鼠标
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else
+            {
+                // 隐藏UI时，锁定鼠标
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
         }
     }
 }
