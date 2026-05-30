@@ -82,14 +82,20 @@ public class NetworkTankAdapter : NetworkBehaviour
     /// </summary>
     public override void Render()
     {
-        // 本地玩家处理开火（只在渲染模式）
         if (Object.HasInputAuthority)
         {
+            // 本地玩家处理开火
             if (fire != null)
             {
                 var inputProvider = new NetworkInputProvider(lastInput, previousFireButton);
                 fire.ProcessFire(inputProvider);
             }
+        }
+        else
+        {
+            // 远程玩家：插值到网络状态
+            transform.position = Vector3.Lerp(transform.position, NetworkPosition, Time.deltaTime * 10f);
+            transform.rotation = Quaternion.Slerp(transform.rotation, NetworkRotation, Time.deltaTime * 10f);
         }
     }
 
