@@ -45,7 +45,7 @@ public class NetworkTestSetup : EditorWindow
 
     private void CreateNetworkManager()
     {
-        if (FindObjectOfType<NetworkManager>() != null)
+        if (FindFirstObjectByType<NetworkManager>() != null)
         {
             Debug.LogWarning("NetworkManager already exists in the scene.");
             return;
@@ -58,7 +58,7 @@ public class NetworkTestSetup : EditorWindow
 
     private void CreateNetworkInputManager()
     {
-        if (FindObjectOfType<NetworkInputManager>() != null)
+        if (FindFirstObjectByType<NetworkInputManager>() != null)
         {
             Debug.LogWarning("NetworkInputManager already exists in the scene.");
             return;
@@ -71,7 +71,7 @@ public class NetworkTestSetup : EditorWindow
 
     private void CreateGameNetworkCallbacks()
     {
-        if (FindObjectOfType<GameNetworkCallbacks>() != null)
+        if (FindFirstObjectByType<GameNetworkCallbacks>() != null)
         {
             Debug.LogWarning("GameNetworkCallbacks already exists in the scene.");
             return;
