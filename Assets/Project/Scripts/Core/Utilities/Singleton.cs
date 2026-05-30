@@ -3,6 +3,7 @@ using UnityEngine;
 /// <summary>
 /// MonoBehaviour单例基类
 /// </summary>
+[DisallowMultipleComponent]
 public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
 {
     private static T instance;
@@ -40,6 +41,8 @@ public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
 
     protected virtual void Awake()
     {
+        if (applicationIsQuitting) return;
+
         if (instance == null)
         {
             instance = this as T;
@@ -49,6 +52,13 @@ public abstract class Singleton<T> : MonoBehaviour where T : MonoBehaviour
         {
             Destroy(gameObject);
         }
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        applicationIsQuitting = false;
+        instance = null;
     }
 
     protected virtual void OnApplicationQuit()
