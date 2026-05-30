@@ -12,9 +12,9 @@ public class NetworkInputManager : SimulationBehaviour, IBeforeUpdate
 
     private InputActionMap tankActionMap;
     private InputAction moveAction;
-    private InputAction lookAction;
     private InputAction fireAction;
 
+    private Camera mainCamera;
     private TankNetworkInput currentInput;
 
     private void Awake()
@@ -35,8 +35,9 @@ public class NetworkInputManager : SimulationBehaviour, IBeforeUpdate
         }
 
         moveAction = tankActionMap.FindAction("Move");
-        lookAction = tankActionMap.FindAction("Look");
         fireAction = tankActionMap.FindAction("Fire");
+
+        mainCamera = Camera.main;
     }
 
     private void OnEnable()
@@ -72,9 +73,9 @@ public class NetworkInputManager : SimulationBehaviour, IBeforeUpdate
 
         // 收集瞄准方向（从摄像机中心射线）
         Vector3 lookDirection = Vector3.forward;
-        if (Camera.main != null)
+        if (mainCamera != null)
         {
-            Ray ray = Camera.main.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+            Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
             if (Physics.Raycast(ray, out RaycastHit hit, 1000f))
             {
                 lookDirection = (hit.point - ray.origin).normalized;
