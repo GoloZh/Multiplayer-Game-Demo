@@ -20,9 +20,4 @@ public struct TankNetworkInput : INetworkInput
     /// 开火按钮状态
     /// </summary>
     public NetworkButtons FireButton;
-
-    /// <summary>
-    /// 开火按钮按下检测
-    /// </summary>
-    public NetworkButtons FireButtonDown;
 }
