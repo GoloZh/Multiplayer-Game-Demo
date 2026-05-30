@@ -1,0 +1,111 @@
+using Fusion;
+using UnityEngine;
+
+/// <summary>
+/// 网络坦克适配器 - 桥接现有坦克组件与Fusion网络系统
+/// </summary>
+[RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(TankMovement))]
+[RequireComponent(typeof(TankTurrent))]
+[RequireComponent(typeof(TankFire))]
+[RequireComponent(typeof(TankHealth))]
+public class NetworkTankAdapter : NetworkBehaviour
+{
+    [Header("组件引用")]
+    [SerializeField] private TankMovement movement;
+    [SerializeField] private TankTurrent turrent;
+    [SerializeField] private TankFire fire;
+    [SerializeField] private TankHealth health;
+
+    // 网络同步的状态
+    [Networked]
+    public Vector3 NetworkPosition { get; set; }
+
+    [Networked]
+    public Quaternion NetworkRotation { get; set; }
+
+    // 上一帧的输入，用于检测按钮按下
+    private NetworkButtons previousFireButton;
+
+    public override void Spawned()
+    {
+        base.Spawned();
+
+        // 自动获取组件引用（如果未手动设置）
+        if (movement == null) movement = GetComponent<TankMovement>();
+        if (turrent == null) turrent = GetComponent<TankTurrent>();
+        if (fire == null) fire = GetComponent<TankFire>();
+        if (health == null) health = GetComponent<TankHealth>();
+
+        // 设置初始网络状态
+        NetworkPosition = transform.position;
+        NetworkRotation = transform.rotation;
+    }
+
+    /// <summary>
+    /// Fusion固定更新 - 在模拟模式下运行
+    /// </summary>
+    public override void FixedUpdateNetwork()
+    {
+        if (GetInput<TankNetworkInput>(out var input))
+        {
+            // 创建临时输入提供者
+            var inputProvider = new NetworkInputProvider(input, previousFireButton);
+
+            // 处理移动
+            if (movement != null)
+            {
+                movement.ProcessMovement(inputProvider);
+            }
+
+            // 处理炮塔旋转
+            if (turrent != null)
+            {
+                turrent.ProcessTurrentRotation();
+            }
+
+            // 保存当前帧的输入用于下一帧的按下检测
+            previousFireButton = input.FireButton;
+
+            // 更新网络状态
+            NetworkPosition = transform.position;
+            NetworkRotation = transform.rotation;
+        }
+    }
+
+    /// <summary>
+    /// Fusion渲染更新 - 在所有模式下运行
+    /// </summary>
+    public override void Render()
+    {
+        // 本地玩家处理开火（只在渲染模式）
+        if (Object.HasInputAuthority)
+        {
+            if (fire != null && GetInput<TankNetworkInput>(out var input))
+            {
+                var inputProvider = new NetworkInputProvider(input, previousFireButton);
+                fire.ProcessFire(inputProvider);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 简单的输入提供者实现
+    /// </summary>
+    private struct NetworkInputProvider : ITankinput
+    {
+        public float Throttle { get; }
+        public float Steer { get; }
+        public bool FirePressed { get; }
+        public bool FireTriggered { get; }
+
+        public NetworkInputProvider(TankNetworkInput input, NetworkButtons previousFireButton)
+        {
+            Throttle = input.MoveInput.y;
+            Steer = input.MoveInput.x;
+            FirePressed = input.FireButton.IsSet(0);
+            // 使用 WasPressed 检测按下事件
+            FireTriggered = input.FireButton.IsSet(0) && !previousFireButton.IsSet(0);
+        }
+    }
+}
