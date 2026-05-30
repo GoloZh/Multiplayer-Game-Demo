@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// 网络调试UI - 用于快速测试网络连接
+/// 网络调试UI - 可拖拽的小窗口
 /// </summary>
 public class NetworkDebugUI : MonoBehaviour
 {
@@ -9,49 +9,60 @@ public class NetworkDebugUI : MonoBehaviour
     private string statusMessage = "未连接";
     private bool showUI = true;
 
+    // 窗口位置和大小
+    private Rect windowRect = new Rect(10, 10, 250, 280);
+    private int windowId = 9999;
+
     private void OnGUI()
     {
         if (!showUI) return;
 
-        GUILayout.BeginArea(new Rect(10, 10, 300, 250));
-        GUILayout.BeginVertical("box");
+        // 创建可拖拽窗口
+        windowRect = GUILayout.Window(windowId, windowRect, DrawWindow, "网络调试");
+    }
 
-        GUILayout.Label("网络调试面板", new GUIStyle(GUI.skin.label) { fontSize = 16, fontStyle = FontStyle.Bold });
-        GUILayout.Space(10);
+    private void DrawWindow(int id)
+    {
+        GUILayout.BeginVertical();
 
         // 房间名称输入
         GUILayout.Label("房间名称:");
         roomName = GUILayout.TextField(roomName, 20);
 
-        GUILayout.Space(10);
+        GUILayout.Space(5);
 
         // 连接按钮
-        if (GUILayout.Button("创建房间 (Host)", GUILayout.Height(35)))
+        if (GUILayout.Button("创建房间 (Host)", GUILayout.Height(28)))
         {
             CreateRoom();
         }
 
-        if (GUILayout.Button("加入房间 (Client)", GUILayout.Height(35)))
+        if (GUILayout.Button("加入房间 (Client)", GUILayout.Height(28)))
         {
             JoinRoom();
         }
 
-        if (GUILayout.Button("快速匹配", GUILayout.Height(35)))
+        if (GUILayout.Button("快速匹配", GUILayout.Height(28)))
         {
             QuickMatch();
         }
 
-        GUILayout.Space(10);
+        GUILayout.Space(5);
 
-        if (GUILayout.Button("断开连接", GUILayout.Height(30)))
+        if (GUILayout.Button("断开连接", GUILayout.Height(25)))
         {
             Disconnect();
         }
 
-        GUILayout.Space(10);
+        GUILayout.Space(5);
 
         // 状态显示
-        GUILayout.Label("状态: " + statusMessage);
+        GUILayout.Label("状态:");
+        GUILayout.Label(statusMessage, new GUIStyle(GUI.skin.label)
+        {
+            wordWrap = true,
+            fontSize = 11
+        });
 
         // 连接信息
         if (NetworkManager.Instance != null)
@@ -60,7 +71,9 @@ public class NetworkDebugUI : MonoBehaviour
         }
 
         GUILayout.EndVertical();
-        GUILayout.EndArea();
+
+        // 允许拖拽窗口
+        GUI.DragWindow();
     }
 
     private async void CreateRoom()
@@ -132,6 +145,15 @@ public class NetworkDebugUI : MonoBehaviour
         {
             NetworkManager.Instance.Disconnect();
             statusMessage = "已断开连接";
+        }
+    }
+
+    // 按 Tab 键切换显示/隐藏
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Tab))
+        {
+            showUI = !showUI;
         }
     }
 }
