@@ -42,6 +42,8 @@ public class NetworkTankAdapter : NetworkBehaviour
         // 设置初始网络状态
         NetworkPosition = transform.position;
         NetworkRotation = transform.rotation;
+
+        Debug.Log($"NetworkTankAdapter.Spawned: Object={Object.name}, HasInputAuthority={Object.HasInputAuthority}, InputAuthority={Object.InputAuthority}, HasStateAuthority={Object.HasStateAuthority}");
     }
 
     /// <summary>
@@ -49,6 +51,15 @@ public class NetworkTankAdapter : NetworkBehaviour
     /// </summary>
     public override void FixedUpdateNetwork()
     {
+        // 只处理有输入权限的坦克（本地玩家的坦克）
+        if (!Object.HasInputAuthority)
+        {
+            // 远程玩家的坦克：应用网络同步的位置
+            transform.position = NetworkPosition;
+            transform.rotation = NetworkRotation;
+            return;
+        }
+
         if (GetInput<TankNetworkInput>(out var input))
         {
             // 创建临时输入提供者
@@ -93,9 +104,10 @@ public class NetworkTankAdapter : NetworkBehaviour
         }
         else
         {
-            // 远程玩家：插值到网络状态
-            transform.position = Vector3.Lerp(transform.position, NetworkPosition, Time.deltaTime * 10f);
-            transform.rotation = Quaternion.Slerp(transform.rotation, NetworkRotation, Time.deltaTime * 10f);
+            // 远程玩家：平滑插值到网络状态
+            float lerpSpeed = 15f;
+            transform.position = Vector3.Lerp(transform.position, NetworkPosition, Time.deltaTime * lerpSpeed);
+            transform.rotation = Quaternion.Slerp(transform.rotation, NetworkRotation, Time.deltaTime * lerpSpeed);
         }
     }
 
