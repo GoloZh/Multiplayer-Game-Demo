@@ -15,6 +15,10 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
     [SerializeField] private NetworkSceneManagerDefault sceneManagerPrefab;
     [SerializeField] private NetworkInputManager inputManager;
 
+    [Header("玩家生成")]
+    [SerializeField] private NetworkObject tankPrefab;
+    [SerializeField] private Transform[] spawnPoints;
+
     private NetworkRunner currentRunner;
     private string currentSessionName;
 
@@ -146,12 +150,66 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
     {
         Debug.Log($"NetworkManager: Player {player} joined.");
         OnPlayerJoinedEvent?.Invoke(player);
+
+        // 在 Host/Server 上为玩家生成坦克
+        if (runner.IsServer && tankPrefab != null)
+        {
+            Vector3 spawnPos = GetSpawnPosition(player);
+            Quaternion spawnRot = Quaternion.identity;
+
+            NetworkObject tankInstance = runner.Spawn(tankPrefab, spawnPos, spawnRot, player);
+
+            if (tankInstance != null)
+            {
+                Debug.Log($"NetworkManager: Tank spawned for player {player} at {spawnPos}");
+            }
+            else
+            {
+                Debug.LogError($"NetworkManager: Failed to spawn tank for player {player}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// 获取生成位置
+    /// </summary>
+    private Vector3 GetSpawnPosition(PlayerRef player)
+    {
+        if (spawnPoints != null && spawnPoints.Length > 0)
+        {
+            int index = player.RawEncoded % spawnPoints.Length;
+            return spawnPoints[index].position;
+        }
+        else
+        {
+            // 默认：围绕原点分布
+            float angle = player.RawEncoded * 90f;
+            float radius = 10f;
+            return new Vector3(
+                Mathf.Cos(angle * Mathf.Deg2Rad) * radius,
+                1f,
+                Mathf.Sin(angle * Mathf.Deg2Rad) * radius
+            );
+        }
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
         Debug.Log($"NetworkManager: Player {player} left.");
         OnPlayerLeftEvent?.Invoke(player);
+
+        // 销毁该玩家的坦克
+        if (runner.IsServer)
+        {
+            foreach (var networkObject in runner.GetAllNetworkObjects())
+            {
+                if (networkObject.InputAuthority == player)
+                {
+                    runner.Despawn(networkObject);
+                    Debug.Log($"NetworkManager: Despawned tank for player {player}");
+                }
+            }
+        }
     }
 
     public void OnConnectedToServer(NetworkRunner runner)
