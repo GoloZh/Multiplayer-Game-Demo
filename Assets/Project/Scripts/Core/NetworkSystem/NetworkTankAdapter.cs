@@ -26,6 +26,8 @@ public class NetworkTankAdapter : NetworkBehaviour
 
     // 上一帧的输入，用于检测按钮按下
     private NetworkButtons previousFireButton;
+    // 缓存最近一次输入，供Render()使用
+    private TankNetworkInput lastInput;
 
     public override void Spawned()
     {
@@ -66,6 +68,8 @@ public class NetworkTankAdapter : NetworkBehaviour
 
             // 保存当前帧的输入用于下一帧的按下检测
             previousFireButton = input.FireButton;
+            // 缓存输入供Render()使用
+            lastInput = input;
 
             // 更新网络状态
             NetworkPosition = transform.position;
@@ -81,9 +85,9 @@ public class NetworkTankAdapter : NetworkBehaviour
         // 本地玩家处理开火（只在渲染模式）
         if (Object.HasInputAuthority)
         {
-            if (fire != null && GetInput<TankNetworkInput>(out var input))
+            if (fire != null)
             {
-                var inputProvider = new NetworkInputProvider(input, previousFireButton);
+                var inputProvider = new NetworkInputProvider(lastInput, previousFireButton);
                 fire.ProcessFire(inputProvider);
             }
         }
@@ -105,7 +109,7 @@ public class NetworkTankAdapter : NetworkBehaviour
             Steer = input.MoveInput.x;
             FirePressed = input.FireButton.IsSet(0);
             // 使用 WasPressed 检测按下事件
-            FireTriggered = input.FireButton.IsSet(0) && !previousFireButton.IsSet(0);
+            FireTriggered = input.FireButton.WasPressed(previousFireButton, 0);
         }
     }
 }
