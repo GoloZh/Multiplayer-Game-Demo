@@ -19,11 +19,11 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
     private string currentSessionName;
 
     // 事件回调
-    public event Action<PlayerRef> OnPlayerJoined;
-    public event Action<PlayerRef> OnPlayerLeft;
-    public event Action OnConnectedToServer;
-    public event Action OnDisconnectedFromServer;
-    public event Action<ShutdownReason> OnShutdown;
+    public event Action<PlayerRef> OnPlayerJoinedEvent;
+    public event Action<PlayerRef> OnPlayerLeftEvent;
+    public event Action OnConnectedToServerEvent;
+    public event Action OnDisconnectedFromServerEvent;
+    public event Action<ShutdownReason> OnShutdownEvent;
 
     public NetworkRunner CurrentRunner => currentRunner;
     public bool IsConnected => currentRunner != null && currentRunner.IsRunning;
@@ -35,7 +35,7 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
         // 自动查找输入管理器
         if (inputManager == null)
         {
-            inputManager = FindObjectOfType<NetworkInputManager>();
+            inputManager = FindFirstObjectByType<NetworkInputManager>();
         }
     }
 
@@ -145,31 +145,31 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
     public void OnPlayerJoined(NetworkRunner runner, PlayerRef player)
     {
         Debug.Log($"NetworkManager: Player {player} joined.");
-        OnPlayerJoined?.Invoke(player);
+        OnPlayerJoinedEvent?.Invoke(player);
     }
 
     public void OnPlayerLeft(NetworkRunner runner, PlayerRef player)
     {
         Debug.Log($"NetworkManager: Player {player} left.");
-        OnPlayerLeft?.Invoke(player);
+        OnPlayerLeftEvent?.Invoke(player);
     }
 
     public void OnConnectedToServer(NetworkRunner runner)
     {
         Debug.Log("NetworkManager: Connected to server.");
-        OnConnectedToServer?.Invoke();
+        OnConnectedToServerEvent?.Invoke();
     }
 
     public void OnDisconnectedFromServer(NetworkRunner runner, NetDisconnectReason reason)
     {
         Debug.Log($"NetworkManager: Disconnected from server: {reason}");
-        OnDisconnectedFromServer?.Invoke();
+        OnDisconnectedFromServerEvent?.Invoke();
     }
 
     public void OnShutdown(NetworkRunner runner, ShutdownReason shutdownReason)
     {
         Debug.Log($"NetworkManager: Shutdown: {shutdownReason}");
-        OnShutdown?.Invoke(shutdownReason);
+        OnShutdownEvent?.Invoke(shutdownReason);
 
         if (currentRunner != null)
         {
