@@ -42,99 +42,43 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
     /// <summary>
     /// 创建房间 (Host模式)
     /// </summary>
-    public async Task<bool> CreateRoom(string roomName, int maxPlayers = 4)
+    public Task<bool> CreateRoom(string roomName, int maxPlayers = 4)
     {
-        try
-        {
-            Debug.Log($"NetworkManager: Creating room '{roomName}'...");
-
-            currentRunner = Instantiate(networkRunnerPrefab);
-            currentRunner.AddCallbacks(this);
-
-            var sceneManager = currentRunner.gameObject.AddComponent<NetworkSceneManagerDefault>();
-
-            var startGameArgs = new StartGameArgs
-            {
-                GameMode = GameMode.Host,
-                SessionName = roomName,
-                PlayerCount = maxPlayers,
-                SceneManager = sceneManager
-            };
-
-            StartGameResult result = await currentRunner.StartGame(startGameArgs);
-
-            if (result.Ok)
-            {
-                currentSessionName = roomName;
-                Debug.Log($"NetworkManager: Room '{roomName}' created successfully.");
-                return true;
-            }
-            else
-            {
-                Debug.LogError($"NetworkManager: Failed to create room: {result.ShutdownReason}");
-                Destroy(currentRunner.gameObject);
-                return false;
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogError($"NetworkManager: Exception creating room: {e.Message}");
-            return false;
-        }
+        return StartSession(GameMode.Host, roomName, maxPlayers);
     }
 
     /// <summary>
     /// 加入房间 (Client模式)
     /// </summary>
-    public async Task<bool> JoinRoom(string roomName)
+    public Task<bool> JoinRoom(string roomName)
     {
-        try
-        {
-            Debug.Log($"NetworkManager: Joining room '{roomName}'...");
-
-            currentRunner = Instantiate(networkRunnerPrefab);
-            currentRunner.AddCallbacks(this);
-
-            var sceneManager = currentRunner.gameObject.AddComponent<NetworkSceneManagerDefault>();
-
-            var startGameArgs = new StartGameArgs
-            {
-                GameMode = GameMode.Client,
-                SessionName = roomName,
-                SceneManager = sceneManager
-            };
-
-            StartGameResult result = await currentRunner.StartGame(startGameArgs);
-
-            if (result.Ok)
-            {
-                currentSessionName = roomName;
-                Debug.Log($"NetworkManager: Joined room '{roomName}' successfully.");
-                return true;
-            }
-            else
-            {
-                Debug.LogError($"NetworkManager: Failed to join room: {result.ShutdownReason}");
-                Destroy(currentRunner.gameObject);
-                return false;
-            }
-        }
-        catch (Exception e)
-        {
-            Debug.LogError($"NetworkManager: Exception joining room: {e.Message}");
-            return false;
-        }
+        return StartSession(GameMode.Client, roomName);
     }
 
     /// <summary>
     /// 快速匹配 (AutoHostOrClient模式)
     /// </summary>
-    public async Task<bool> QuickMatch()
+    public Task<bool> QuickMatch()
     {
+        return StartSession(GameMode.AutoHostOrClient);
+    }
+
+    /// <summary>
+    /// 启动网络会话的通用方法
+    /// </summary>
+    private async Task<bool> StartSession(GameMode mode, string sessionName = null, int maxPlayers = 0)
+    {
+        if (currentRunner != null)
+        {
+            Debug.LogWarning($"NetworkManager: Session already active, cannot start new session with mode {mode}.");
+            return false;
+        }
+
+        string label = sessionName ?? mode.ToString();
+        Debug.Log($"NetworkManager: Starting session '{label}' (mode={mode})...");
+
         try
         {
-            Debug.Log("NetworkManager: Starting quick match...");
-
             currentRunner = Instantiate(networkRunnerPrefab);
             currentRunner.AddCallbacks(this);
 
@@ -142,33 +86,50 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
 
             var startGameArgs = new StartGameArgs
             {
-                GameMode = GameMode.AutoHostOrClient,
+                GameMode = mode,
                 SceneManager = sceneManager
             };
+
+            if (sessionName != null)
+            {
+                startGameArgs.SessionName = sessionName;
+            }
+
+            if (maxPlayers > 0)
+            {
+                startGameArgs.PlayerCount = maxPlayers;
+            }
 
             StartGameResult result = await currentRunner.StartGame(startGameArgs);
 
             if (result.Ok)
             {
-                Debug.Log("NetworkManager: Quick match successful.");
+                currentSessionName = sessionName;
+                Debug.Log($"NetworkManager: Session '{label}' started successfully.");
                 return true;
             }
             else
             {
-                Debug.LogError($"NetworkManager: Quick match failed: {result.ShutdownReason}");
+                Debug.LogError($"NetworkManager: Failed to start session '{label}': {result.ShutdownReason}");
                 Destroy(currentRunner.gameObject);
+                currentRunner = null;
                 return false;
             }
         }
         catch (Exception e)
         {
-            Debug.LogError($"NetworkManager: Exception in quick match: {e.Message}");
+            Debug.LogError($"NetworkManager: Exception starting session '{label}': {e.Message}");
+            if (currentRunner != null)
+            {
+                Destroy(currentRunner.gameObject);
+                currentRunner = null;
+            }
             return false;
         }
     }
 
     /// <summary>
-    /// 断开连接
+    /// 断开连接并清理Runner引用
     /// </summary>
     public void Disconnect()
     {
@@ -176,6 +137,7 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
         {
             Debug.Log("NetworkManager: Disconnecting...");
             currentRunner.Shutdown();
+            // Runner的销毁和currentRunner置null由OnShutdown回调处理
         }
     }
 
