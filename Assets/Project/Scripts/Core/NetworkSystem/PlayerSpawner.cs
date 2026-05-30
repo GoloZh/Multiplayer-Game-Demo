@@ -10,23 +10,15 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
     [SerializeField] private NetworkObject tankPrefab;
     [SerializeField] private Transform[] spawnPoints;
 
-    private NetworkRunner runner;
-
-    public override void Spawned()
-    {
-        base.Spawned();
-        runner = Runner;
-    }
-
     /// <summary>
     /// 玩家加入时调用
     /// </summary>
     public void PlayerJoined(PlayerRef player)
     {
-        if (runner == null) return;
+        if (Runner == null) return;
 
         // 只在 Host/Server 上生成玩家
-        if (!runner.IsServer) return;
+        if (!Runner.IsServer) return;
 
         Debug.Log($"PlayerSpawner: Spawning tank for player {player}");
 
@@ -35,7 +27,7 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
         Quaternion spawnRotation = Quaternion.identity;
 
         // 生成坦克
-        NetworkObject tankInstance = runner.Spawn(
+        NetworkObject tankInstance = Runner.Spawn(
             tankPrefab,
             spawnPosition,
             spawnRotation,
@@ -57,16 +49,16 @@ public class PlayerSpawner : SimulationBehaviour, IPlayerJoined, IPlayerLeft
     /// </summary>
     public void PlayerLeft(PlayerRef player)
     {
-        if (runner == null) return;
+        if (Runner == null) return;
 
         Debug.Log($"PlayerSpawner: Player {player} left, despawning tank");
 
         // 查找并销毁该玩家的所有网络对象
-        foreach (var networkObject in runner.GetAllNetworkObjects())
+        foreach (var networkObject in Runner.GetAllNetworkObjects())
         {
             if (networkObject.InputAuthority == player)
             {
-                runner.Despawn(networkObject);
+                Runner.Despawn(networkObject);
             }
         }
     }
