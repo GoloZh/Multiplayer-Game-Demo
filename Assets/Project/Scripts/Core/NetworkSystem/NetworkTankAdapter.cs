@@ -65,6 +65,12 @@ public class NetworkTankAdapter : NetworkBehaviour
             // 创建临时输入提供者
             var inputProvider = new NetworkInputProvider(input, previousFireButton);
 
+            // 调试日志 - 每720帧打印一次
+            if (Time.frameCount % 720 == 0)
+            {
+                Debug.Log($"NetworkTankAdapter: Throttle={inputProvider.Throttle:F2}, Steer={inputProvider.Steer:F2}, FirePressed={inputProvider.FirePressed}");
+            }
+
             // 处理移动
             if (movement != null)
             {

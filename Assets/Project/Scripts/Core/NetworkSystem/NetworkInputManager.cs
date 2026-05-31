@@ -92,6 +92,12 @@ public class NetworkInputManager : SimulationBehaviour, IBeforeUpdate
             LookDirection = lookDirection,
             FireButton = fireButton
         };
+
+        // 调试日志 - 每720帧打印一次（约10秒）
+        if (Time.frameCount % 720 == 0)
+        {
+            Debug.Log($"NetworkInputManager: MoveInput=({moveInput.x:F2}, {moveInput.y:F2}), Fire={fireButton.IsSet(0)}");
+        }
     }
 
     /// <summary>
