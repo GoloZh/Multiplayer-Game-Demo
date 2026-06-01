@@ -39,11 +39,36 @@ public class NetworkTankAdapter : NetworkBehaviour
         if (fire == null) fire = GetComponent<TankFire>();
         if (health == null) health = GetComponent<TankHealth>();
 
+        // 禁用旧的输入系统（联机模式下）
+        DisableLegacyInputSystem();
+
         // 设置初始网络状态
         NetworkPosition = transform.position;
         NetworkRotation = transform.rotation;
 
         Debug.Log($"NetworkTankAdapter.Spawned: Object={Object.name}, HasInputAuthority={Object.HasInputAuthority}, InputAuthority={Object.InputAuthority}, HasStateAuthority={Object.HasStateAuthority}");
+    }
+
+    /// <summary>
+    /// 禁用旧的输入系统，避免与网络输入冲突
+    /// </summary>
+    private void DisableLegacyInputSystem()
+    {
+        // 禁用 TankController
+        var tankController = GetComponent<TankController>();
+        if (tankController != null)
+        {
+            tankController.enabled = false;
+            Debug.Log("NetworkTankAdapter: Disabled TankController (network mode)");
+        }
+
+        // 禁用 TankInputSystem
+        var tankInput = GetComponent<TankInputSystem>();
+        if (tankInput != null)
+        {
+            tankInput.enabled = false;
+            Debug.Log("NetworkTankAdapter: Disabled TankInputSystem (network mode)");
+        }
     }
 
     /// <summary>
