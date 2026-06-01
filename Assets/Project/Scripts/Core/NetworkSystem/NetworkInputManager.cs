@@ -26,18 +26,43 @@ public class NetworkInputManager : SimulationBehaviour, IBeforeUpdate
             return;
         }
 
+        // 列出所有可用的 Action Map
+        Debug.Log("[NetworkInputManager] Available Action Maps:");
+        foreach (var map in inputActionAsset.actionMaps)
+        {
+            Debug.Log($"  - {map.name}");
+        }
+
         tankActionMap = inputActionAsset.FindActionMap("Tank");
         if (tankActionMap == null)
         {
-            Debug.LogError("[NetworkInputManager] 'Tank' action map not found!");
+            Debug.LogError("[NetworkInputManager] 'Tank' action map not found! Please check the name.");
             enabled = false;
             return;
         }
 
+        // 列出 Tank Map 中的所有 Action
+        Debug.Log("[NetworkInputManager] Actions in 'Tank' map:");
+        foreach (var action in tankActionMap.actions)
+        {
+            Debug.Log($"  - {action.name}");
+        }
+
         moveAction = tankActionMap.FindAction("Move");
+        if (moveAction == null)
+        {
+            Debug.LogError("[NetworkInputManager] 'Move' action not found in Tank map!");
+        }
+
         fireAction = tankActionMap.FindAction("Fire");
+        if (fireAction == null)
+        {
+            Debug.LogError("[NetworkInputManager] 'Fire' action not found in Tank map!");
+        }
 
         mainCamera = Camera.main;
+
+        Debug.Log($"[NetworkInputManager] Setup complete: moveAction={moveAction != null}, fireAction={fireAction != null}");
     }
 
     private void OnEnable()
