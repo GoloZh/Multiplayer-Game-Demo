@@ -8,35 +8,40 @@
 
 **Tech Stack:** Unity 6.3 LTS, Mirror (最新稳定版), Unity Input System 1.18.0
 
----
+***
 
 ## 文件结构
 
-| 文件 | 操作 | 说明 |
-|------|------|------|
-| `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs` | 新建 | Mirror 网络适配器 |
-| `Assets/Project/Scripts/Core/NetworkSystem/NetworkDebugUI_Mirror.cs` | 新建 | Mirror 调试 UI |
-| `Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs` | 新建 | Mirror 玩家生成器 |
-| `Assets/Project/Prefabs/Tank.prefab` | 修改 | 添加 Mirror 组件 |
-| `Assets/Scenes/SampleScene.unity` | 修改 | 配置 Mirror 网络管理器 |
+| 文件                                                                       | 操作  | 说明              |
+| ------------------------------------------------------------------------ | --- | --------------- |
+| `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs` | 新建  | Mirror 网络适配器    |
+| `Assets/Project/Scripts/Core/NetworkSystem/NetworkDebugUI_Mirror.cs`     | 新建  | Mirror 调试 UI    |
+| `Assets/Project/Scripts/Core/NetworkSystem/TankNetworkManager.cs`        | 新建  | 自定义 NetworkManager（控制生成位置） |
+| `Assets/Project/Prefabs/Tank.prefab`                                     | 修改  | 添加 Mirror 组件    |
+| `Assets/Scenes/SampleScene.unity`                                        | 修改  | 配置 Mirror 网络管理器 |
 
----
+***
 
 ### Task 1: 安装 Mirror 并清理 Fusion
 
 **Files:**
+
 - 删除: `Assets/Photon/` 文件夹（Fusion SDK）
 - 修改: `Packages/manifest.json`
 
 - [ ] **Step 1: 安装 Mirror**
 
 在 Unity 中：
-1. 打开 `Window` → `Package Manager`
-2. 点击左上角 "+" 按钮
-3. 选择 "Add package from git URL"
-4. 输入：`https://github.com/MirrorNetworking/Mirror.git`
-5. 等待安装完成
 
+1. 打开 `Window` → `Package Manager`
+
+2. 点击左上角 "+" 按钮
+
+3. 选择 "Add package from git URL"
+
+4. 输入：`https://github.com/MirrorNetworking/Mirror.git`
+
+5. 等待安装完成
 - [ ] **Step 2: 删除 Fusion 文件夹**
 
 ```bash
@@ -45,13 +50,16 @@ rm -rf Assets/Photon/
 ```
 
 或者在 Unity Editor 中：
-1. 在 Project 窗口选择 `Assets/Photon` 文件夹
-2. 右键 → Delete
-3. 确认删除
 
+1. 在 Project 窗口选择 `Assets/Photon` 文件夹
+
+2. 右键 → Delete
+
+3. 确认删除
 - [ ] **Step 3: 删除旧的网络脚本**
 
 删除以下文件：
+
 - `Assets/Project/Scripts/Core/NetworkSystem/NetworkManager.cs`
 - `Assets/Project/Scripts/Core/NetworkSystem/NetworkInputManager.cs`
 - `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter.cs`
@@ -70,11 +78,12 @@ git add -A
 git commit -m "chore: remove Fusion, prepare for Mirror migration"
 ```
 
----
+***
 
 ### Task 2: 创建 SimpleInput 结构体
 
 **Files:**
+
 - 创建: `Assets/Project/Scripts/Core/NetworkSystem/SimpleInput.cs`
 
 - [ ] **Step 1: 创建 SimpleInput 结构体**
@@ -114,14 +123,15 @@ git add Assets/Project/Scripts/Core/NetworkSystem/SimpleInput.cs
 git commit -m "feat(network): add SimpleInput struct implementing ITankinput"
 ```
 
----
+***
 
-### Task 3: 创建 NetworkTankAdapter_Mirror
+### Task 3: 创建 NetworkTankAdapter\_Mirror
 
 **Files:**
+
 - 创建: `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs`
 
-- [ ] **Step 1: 创建 NetworkTankAdapter_Mirror 类**
+- [ ] **Step 1: 创建 NetworkTankAdapter\_Mirror 类**
 
 ```csharp
 using Mirror;
@@ -133,7 +143,7 @@ using UnityEngine.InputSystem;
 /// 职责：连接 Input System、坦克组件、网络同步
 /// </summary>
 [RequireComponent(typeof(NetworkIdentity))]
-[RequireComponent(typeof(NetworkTransform))]
+[RequireComponent(typeof(NetworkTransformHybrid))]  
 [RequireComponent(typeof(TankMovement))]
 [RequireComponent(typeof(TankTurrent))]
 [RequireComponent(typeof(TankFire))]
@@ -204,6 +214,16 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         // 读取并处理输入
         var input = ReadInput();
         ProcessInput(input);
+    }
+
+    private void OnEnable()
+    {
+        tankActionMap?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        tankActionMap?.Disable();
     }
 
     #endregion
@@ -352,53 +372,45 @@ git add Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs
 git commit -m "feat(network): add NetworkTankAdapter_Mirror with Input System support"
 ```
 
----
+***
 
-### Task 4: 创建 PlayerSpawner_Mirror
+### Task 4: 创建 TankNetworkManager
 
 **Files:**
-- 创建: `Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs`
 
-- [ ] **Step 1: 创建 PlayerSpawner_Mirror 类**
+- 创建: `Assets/Project/Scripts/Core/NetworkSystem/TankNetworkManager.cs`
+
+- [ ] **Step 1: 创建 TankNetworkManager 类**
 
 ```csharp
 using Mirror;
 using UnityEngine;
 
 /// <summary>
-/// Mirror 玩家生成器
-/// 负责在玩家加入时生成坦克
+/// 自定义 NetworkManager - 控制玩家生成位置
+/// 继承 Mirror 的 NetworkManager，重写玩家生成逻辑
 /// </summary>
-public class PlayerSpawner_Mirror : NetworkBehaviour
+public class TankNetworkManager : NetworkManager
 {
     [Header("生成设置")]
-    [SerializeField] private GameObject tankPrefab;
     [SerializeField] private Transform[] spawnPoints;
 
     /// <summary>
-    /// 玩家加入时调用
+    /// 当服务器添加玩家时调用（重写基类方法）
     /// </summary>
-    public override void OnStartServer()
+    public override void OnServerAddPlayer(NetworkConnectionToClient conn)
     {
-        base.OnStartServer();
-        NetworkManager.OnServerAddPlayer += OnServerAddPlayer;
-    }
-
-    public override void OnStopServer()
-    {
-        base.OnStopServer();
-        NetworkManager.OnServerAddPlayer -= OnServerAddPlayer;
-    }
-
-    void OnServerAddPlayer(NetworkConnectionToClient conn)
-    {
-        // 选择生成点
+        // 选择生成位置
         Vector3 spawnPos = GetSpawnPosition(conn.connectionId);
         Quaternion spawnRot = Quaternion.identity;
 
-        // 生成坦克
-        GameObject tank = Instantiate(tankPrefab, spawnPos, spawnRot);
-        NetworkServer.AddPlayerForConnection(conn, tank);
+        // 使用 playerPrefab 生成玩家
+        GameObject player = Instantiate(playerPrefab, spawnPos, spawnRot);
+
+        // 将生成的玩家添加到连接
+        NetworkServer.AddPlayerForConnection(conn, player);
+
+        Debug.Log($"TankNetworkManager: Player {conn.connectionId} spawned at {spawnPos}");
     }
 
     /// <summary>
@@ -408,6 +420,7 @@ public class PlayerSpawner_Mirror : NetworkBehaviour
     {
         if (spawnPoints != null && spawnPoints.Length > 0)
         {
+            // 使用预设的生成点
             int index = connectionId % spawnPoints.Length;
             return spawnPoints[index].position;
         }
@@ -433,18 +446,19 @@ public class PlayerSpawner_Mirror : NetworkBehaviour
 - [ ] **Step 3: 提交**
 
 ```bash
-git add Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs
-git commit -m "feat(network): add PlayerSpawner_Mirror for tank spawning"
+git add Assets/Project/Scripts/Core/NetworkSystem/TankNetworkManager.cs
+git commit -m "feat(network): add TankNetworkManager with custom spawn positions"
 ```
 
----
+***
 
-### Task 5: 创建 NetworkDebugUI_Mirror
+### Task 5: 创建 NetworkDebugUI\_Mirror
 
 **Files:**
+
 - 创建: `Assets/Project/Scripts/Debug/NetworkDebugUI_Mirror.cs`
 
-- [ ] **Step 1: 创建 NetworkDebugUI_Mirror 类**
+- [ ] **Step 1: 创建 NetworkDebugUI\_Mirror 类**
 
 ```csharp
 using Mirror;
@@ -613,46 +627,49 @@ git add Assets/Project/Scripts/Debug/NetworkDebugUI_Mirror.cs
 git commit -m "feat(debug): add NetworkDebugUI_Mirror for network testing"
 ```
 
----
+***
 
 ### Task 6: 配置 Tank 预制体
 
 **Files:**
+
 - 修改: `Assets/Project/Prefabs/Tank.prefab`
 
 - [ ] **Step 1: 打开 Tank 预制体**
-
 1. 在 Project 窗口找到 `Assets/Project/Prefabs/Tank.prefab`
-2. 双击进入编辑模式
 
+2. 双击进入编辑模式
 - [ ] **Step 2: 添加 Mirror 组件**
 
 在 Inspector 中点击 "Add Component"，添加以下组件：
 
 1. `NetworkIdentity`
+
 2. `NetworkTransform`
-
-- [ ] **Step 3: 添加 NetworkTankAdapter_Mirror**
-
+- [ ] **Step 3: 添加 NetworkTankAdapter\_Mirror**
 1. 添加 `NetworkTankAdapter_Mirror` 组件
+
 2. 设置字段：
+   
    - **Movement**: 拖入 TankMovement 组件
+   
    - **Turrent**: 拖入 TankTurrent 组件
+   
    - **Fire**: 拖入 TankFire 组件
+   
    - **Health**: 拖入 TankHealth 组件
-   - **Input Action Asset**: 拖入 InputSystem_Actions 资产
-
+   
+   - **Input Action Asset**: 拖入 InputSystem\_Actions 资产
 - [ ] **Step 4: 配置 NetworkTransform**
-
 1. 选择 `NetworkTransform` 组件
+
 2. 勾选 "Sync Position" 和 "Sync Rotation"
+
 3. 设置 "Interpolate Speed" 为 15
-
 - [ ] **Step 5: 保存预制体**
-
 1. 在 Inspector 顶部点击 "Overrides"
-2. 点击 "Apply All"
 
+2. 点击 "Apply All"
 - [ ] **Step 6: 提交**
 
 ```bash
@@ -660,66 +677,60 @@ git add Assets/Project/Prefabs/Tank.prefab
 git commit -m "feat(prefab): configure Tank prefab for Mirror networking"
 ```
 
----
+***
 
 ### Task 7: 配置场景
 
 **Files:**
+
 - 修改: `Assets/Scenes/SampleScene.unity`
 
 - [ ] **Step 1: 删除场景中的旧网络物体**
-
 1. 删除场景中的 `NetworkManager` 物体（如果有）
+
 2. 删除场景中的 `PlayerSpawner` 物体（如果有）
+
 3. 删除场景中的 `GameNetworkCallbacks` 物体（如果有）
-
-- [ ] **Step 2: 创建 Mirror NetworkManager**
-
+- [ ] **Step 2: 创建 TankNetworkManager**
 1. 在 Hierarchy 中创建空物体，命名为 "NetworkManager"
-2. 添加 `NetworkManager` 组件（Mirror 内置）
+
+2. 添加 `TankNetworkManager` 组件（我们自定义的）
+
 3. 添加 `KcpTransport` 组件（Mirror 内置传输层）
-4. 设置 `NetworkManager` 组件：
+
+4. 设置 `TankNetworkManager` 组件：
+   
    - **Player Prefab**: 拖入 Tank 预制体
-   - **Spawn Info**: 设置生成位置（可选）
-
-- [ ] **Step 3: 创建 PlayerSpawner**
-
-1. 在 Hierarchy 中创建空物体，命名为 "PlayerSpawner"
-2. 添加 `PlayerSpawner_Mirror` 组件
-3. 设置字段：
-   - **Tank Prefab**: 拖入 Tank 预制体
-   - **Spawn Points**: 可以留空或添加生成点
-
-- [ ] **Step 4: 创建调试 UI**
-
+   
+   - **Spawn Points**: 可以留空（使用默认生成位置）或添加生成点
+- [ ] **Step 3: 创建调试 UI**
 1. 在 Hierarchy 中创建空物体，命名为 "DebugUI"
-2. 添加 `NetworkDebugUI_Mirror` 组件
 
-- [ ] **Step 5: 保存场景**
+2. 添加 `NetworkDebugUI_Mirror` 组件
+- [ ] **Step 4: 保存场景**
 
 按 Ctrl+S 保存场景
 
-- [ ] **Step 6: 提交**
+- [ ] **Step 5: 提交**
 
 ```bash
 git add Assets/Scenes/SampleScene.unity
 git commit -m "feat(scene): configure scene for Mirror networking"
 ```
 
----
+***
 
 ### Task 8: 测试单机模式
 
 **Files:**
+
 - 无（测试任务）
 
 - [ ] **Step 1: 测试单机模式**
-
 1. 把 Tank 预制体拖入场景（不要通过 NetworkManager 生成）
 2. 点击 Play
 3. 测试移动（WASD）和开火
 4. 验证 TankController 和 TankInputSystem 正常工作
-
 - [ ] **Step 2: 验证预期行为**
 
 - 坦克可以移动（W/S 前进后退）
@@ -731,32 +742,27 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 
 如果发现问题，记录并修复。
 
----
+***
 
 ### Task 9: 测试联机模式
 
 **Files:**
+
 - 无（测试任务）
 
 - [ ] **Step 1: 准备测试环境**
-
 1. 打开 Unity Editor
 2. 打开打包好的 EXE（或使用 ParrelSync 克隆）
-
 - [ ] **Step 2: 创建房间**
-
 1. Unity Editor 点击 Play
 2. 按 Tab 显示调试 UI
 3. 点击 "创建房间 (Host)"
 4. 等待 Host 启动成功
-
 - [ ] **Step 3: 加入房间**
-
 1. EXE 点击 Play
 2. 按 Tab 显示调试 UI
 3. 点击 "加入房间 (Client)"
 4. 等待连接成功
-
 - [ ] **Step 4: 测试联机功能**
 
 - 两个玩家都能看到对方的坦克
@@ -766,18 +772,18 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 
 - [ ] **Step 5: 验证预期行为**
 
-| 功能 | 预期行为 |
-|------|---------|
-| 移动 | 各自控制自己的坦克 |
-| 炮塔 | 各自独立旋转 |
-| 开火 | 所有客户端同步显示 |
+| 功能  | 预期行为         |
+| --- | ------------ |
+| 移动  | 各自控制自己的坦克    |
+| 炮塔  | 各自独立旋转       |
+| 开火  | 所有客户端同步显示    |
 | 生命值 | 受伤时所有客户端同步更新 |
 
 - [ ] **Step 6: 记录测试结果**
 
 如果发现问题，记录并修复。
 
----
+***
 
 ## 总结
 
@@ -785,15 +791,16 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 
 1. **安装 Mirror 并清理 Fusion** - 移除旧代码
 2. **创建 SimpleInput** - 实现 ITankinput 接口
-3. **创建 NetworkTankAdapter_Mirror** - 核心网络适配器
-4. **创建 PlayerSpawner_Mirror** - 玩家生成器
-5. **创建 NetworkDebugUI_Mirror** - 调试 UI
+3. **创建 NetworkTankAdapter\_Mirror** - 核心网络适配器
+4. **创建 TankNetworkManager** - 自定义 NetworkManager（控制生成位置）
+5. **创建 NetworkDebugUI\_Mirror** - 调试 UI
 6. **配置 Tank 预制体** - 添加 Mirror 组件
-7. **配置场景** - 设置 NetworkManager
+7. **配置场景** - 设置 TankNetworkManager
 8. **测试单机模式** - 验证本地功能
 9. **测试联机模式** - 验证网络功能
 
 **关键优势：**
+
 - 游戏逻辑层（TankMovement、TankFire 等）完全不变
 - 使用相同的 ITankinput 接口
 - 自动切换单机/联机模式
