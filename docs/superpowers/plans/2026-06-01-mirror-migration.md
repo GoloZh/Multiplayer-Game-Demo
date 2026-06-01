@@ -1,0 +1,800 @@
+# Mirror 网络迁移实现计划
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 将 TankDemo 项目从 Photon Fusion 迁移到 Mirror 网络框架，保留现有游戏逻辑不变。
+
+**Architecture:** 使用适配器模式，只替换 Core/NetworkSystem 文件夹中的网络层代码。游戏逻辑层（GamePlay/Tank）保持不变。Mirror 使用 NetworkBehaviour + SyncVar + Command/ClientRpc 实现网络同步。
+
+**Tech Stack:** Unity 6.3 LTS, Mirror (最新稳定版), Unity Input System 1.18.0
+
+---
+
+## 文件结构
+
+| 文件 | 操作 | 说明 |
+|------|------|------|
+| `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs` | 新建 | Mirror 网络适配器 |
+| `Assets/Project/Scripts/Core/NetworkSystem/NetworkDebugUI_Mirror.cs` | 新建 | Mirror 调试 UI |
+| `Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs` | 新建 | Mirror 玩家生成器 |
+| `Assets/Project/Prefabs/Tank.prefab` | 修改 | 添加 Mirror 组件 |
+| `Assets/Scenes/SampleScene.unity` | 修改 | 配置 Mirror 网络管理器 |
+
+---
+
+### Task 1: 安装 Mirror 并清理 Fusion
+
+**Files:**
+- 删除: `Assets/Photon/` 文件夹（Fusion SDK）
+- 修改: `Packages/manifest.json`
+
+- [ ] **Step 1: 安装 Mirror**
+
+在 Unity 中：
+1. 打开 `Window` → `Package Manager`
+2. 点击左上角 "+" 按钮
+3. 选择 "Add package from git URL"
+4. 输入：`https://github.com/MirrorNetworking/Mirror.git`
+5. 等待安装完成
+
+- [ ] **Step 2: 删除 Fusion 文件夹**
+
+```bash
+# 在 Unity 外部执行（关闭 Unity 后）
+rm -rf Assets/Photon/
+```
+
+或者在 Unity Editor 中：
+1. 在 Project 窗口选择 `Assets/Photon` 文件夹
+2. 右键 → Delete
+3. 确认删除
+
+- [ ] **Step 3: 删除旧的网络脚本**
+
+删除以下文件：
+- `Assets/Project/Scripts/Core/NetworkSystem/NetworkManager.cs`
+- `Assets/Project/Scripts/Core/NetworkSystem/NetworkInputManager.cs`
+- `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter.cs`
+- `Assets/Project/Scripts/Core/NetworkSystem/TankNetworkInput.cs`
+- `Assets/Project/Scripts/Core/NetworkSystem/GameNetworkCallbacks.cs`
+- `Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner.cs`
+
+- [ ] **Step 4: 验证编译**
+
+打开 Unity，检查 Console 是否有编译错误。预期：无错误。
+
+- [ ] **Step 5: 提交**
+
+```bash
+git add -A
+git commit -m "chore: remove Fusion, prepare for Mirror migration"
+```
+
+---
+
+### Task 2: 创建 SimpleInput 结构体
+
+**Files:**
+- 创建: `Assets/Project/Scripts/Core/NetworkSystem/SimpleInput.cs`
+
+- [ ] **Step 1: 创建 SimpleInput 结构体**
+
+```csharp
+using UnityEngine;
+
+/// <summary>
+/// 简单输入提供者 - 实现 ITankinput 接口
+/// 用于将 Input System 的输入转换为坦克系统可用的格式
+/// </summary>
+public struct SimpleInput : ITankinput
+{
+    public float Throttle { get; }
+    public float Steer { get; }
+    public bool FirePressed { get; }
+    public bool FireTriggered { get; }
+
+    public SimpleInput(float throttle, float steer, bool firePressed, bool fireTriggered)
+    {
+        Throttle = throttle;
+        Steer = steer;
+        FirePressed = firePressed;
+        FireTriggered = fireTriggered;
+    }
+}
+```
+
+- [ ] **Step 2: 验证编译**
+
+打开 Unity，检查 Console 是否有编译错误。预期：无错误。
+
+- [ ] **Step 3: 提交**
+
+```bash
+git add Assets/Project/Scripts/Core/NetworkSystem/SimpleInput.cs
+git commit -m "feat(network): add SimpleInput struct implementing ITankinput"
+```
+
+---
+
+### Task 3: 创建 NetworkTankAdapter_Mirror
+
+**Files:**
+- 创建: `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs`
+
+- [ ] **Step 1: 创建 NetworkTankAdapter_Mirror 类**
+
+```csharp
+using Mirror;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// Mirror 网络坦克适配器
+/// 职责：连接 Input System、坦克组件、网络同步
+/// </summary>
+[RequireComponent(typeof(NetworkIdentity))]
+[RequireComponent(typeof(NetworkTransform))]
+[RequireComponent(typeof(TankMovement))]
+[RequireComponent(typeof(TankTurrent))]
+[RequireComponent(typeof(TankFire))]
+[RequireComponent(typeof(TankHealth))]
+public class NetworkTankAdapter_Mirror : NetworkBehaviour
+{
+    #region 组件引用
+
+    [Header("坦克组件")]
+    [SerializeField] private TankMovement movement;
+    [SerializeField] private TankTurrent turrent;
+    [SerializeField] private TankFire fire;
+    [SerializeField] private TankHealth health;
+
+    [Header("输入配置")]
+    [SerializeField] private InputActionAsset inputActionAsset;
+
+    #endregion
+
+    #region 网络同步变量
+
+    [Header("网络同步")]
+    [SyncVar(hook = nameof(OnHealthChanged))]
+    private float syncHealth = 100f;
+
+    [SyncVar]
+    private bool syncAlive = true;
+
+    #endregion
+
+    #region 私有变量
+
+    private InputActionMap tankActionMap;
+    private InputAction moveAction;
+    private InputAction fireAction;
+    private bool isSetup = false;
+
+    #endregion
+
+    #region 生命周期
+
+    void Awake()
+    {
+        SetupInputSystem();
+    }
+
+    void Start()
+    {
+        // 联机模式：禁用旧的输入系统
+        if (isLocalPlayer)
+        {
+            DisableLegacyInputSystem();
+        }
+
+        // 初始化网络同步变量
+        if (health != null)
+        {
+            syncHealth = health.Health;
+            syncAlive = health.Alive;
+        }
+    }
+
+    void Update()
+    {
+        // 只有本地玩家处理输入
+        if (!isLocalPlayer) return;
+
+        // 读取并处理输入
+        var input = ReadInput();
+        ProcessInput(input);
+    }
+
+    #endregion
+
+    #region 输入系统
+
+    /// <summary>
+    /// 初始化 Input System
+    /// </summary>
+    private void SetupInputSystem()
+    {
+        if (inputActionAsset == null)
+        {
+            Debug.LogError("[NetworkTankAdapter] InputActionAsset is missing!");
+            return;
+        }
+
+        tankActionMap = inputActionAsset.FindActionMap("Tank");
+        moveAction = tankActionMap?.FindAction("Move");
+        fireAction = tankActionMap?.FindAction("Fire");
+
+        if (moveAction != null && fireAction != null)
+        {
+            isSetup = true;
+            Debug.Log("[NetworkTankAdapter] Input System setup complete");
+        }
+        else
+        {
+            Debug.LogError("[NetworkTankAdapter] Input actions not found!");
+        }
+    }
+
+    /// <summary>
+    /// 读取输入
+    /// </summary>
+    private SimpleInput ReadInput()
+    {
+        if (!isSetup) return default;
+
+        Vector2 moveInput = moveAction.ReadValue<Vector2>();
+
+        return new SimpleInput(
+            throttle: moveInput.y,
+            steer: moveInput.x,
+            firePressed: fireAction.IsPressed(),
+            fireTriggered: fireAction.WasPressedThisFrame()
+        );
+    }
+
+    /// <summary>
+    /// 处理输入
+    /// </summary>
+    private void ProcessInput(SimpleInput input)
+    {
+        // 处理移动
+        if (movement != null)
+        {
+            movement.ProcessMovement(input);
+        }
+
+        // 处理炮塔
+        if (turrent != null)
+        {
+            turrent.ProcessTurrentRotation();
+        }
+
+        // 处理开火
+        if (fire != null && input.FireTriggered)
+        {
+            fire.ProcessFire(input);
+            CmdFire();  // 网络同步开火
+        }
+    }
+
+    #endregion
+
+    #region 网络同步
+
+    /// <summary>
+    /// 客户端调用：开火（发送到服务器）
+    /// </summary>
+    [Command]
+    void CmdFire()
+    {
+        // 服务器验证开火（可以在这里检查冷却时间等）
+        RpcFire();
+    }
+
+    /// <summary>
+    /// 服务器调用：所有客户端播放开火效果
+    /// </summary>
+    [ClientRpc]
+    void RpcFire()
+    {
+        // 播放开火特效、音效等
+        Debug.Log("Fire effect!");
+    }
+
+    /// <summary>
+    /// 生命值变化回调
+    /// </summary>
+    void OnHealthChanged(float oldHealth, float newHealth)
+    {
+        // 更新 UI
+        Debug.Log($"Health changed: {oldHealth} -> {newHealth}");
+    }
+
+    #endregion
+
+    #region 模式切换
+
+    /// <summary>
+    /// 禁用旧的输入系统（联机模式）
+    /// </summary>
+    private void DisableLegacyInputSystem()
+    {
+        // 禁用 TankController
+        var tankController = GetComponent<TankController>();
+        if (tankController != null)
+        {
+            tankController.enabled = false;
+            Debug.Log("[NetworkTankAdapter] Disabled TankController");
+        }
+
+        // 禁用 TankInputSystem
+        var tankInput = GetComponent<TankInputSystem>();
+        if (tankInput != null)
+        {
+            tankInput.enabled = false;
+            Debug.Log("[NetworkTankAdapter] Disabled TankInputSystem");
+        }
+    }
+
+    #endregion
+}
+```
+
+- [ ] **Step 2: 验证编译**
+
+打开 Unity，检查 Console 是否有编译错误。预期：无错误。
+
+- [ ] **Step 3: 提交**
+
+```bash
+git add Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs
+git commit -m "feat(network): add NetworkTankAdapter_Mirror with Input System support"
+```
+
+---
+
+### Task 4: 创建 PlayerSpawner_Mirror
+
+**Files:**
+- 创建: `Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs`
+
+- [ ] **Step 1: 创建 PlayerSpawner_Mirror 类**
+
+```csharp
+using Mirror;
+using UnityEngine;
+
+/// <summary>
+/// Mirror 玩家生成器
+/// 负责在玩家加入时生成坦克
+/// </summary>
+public class PlayerSpawner_Mirror : NetworkBehaviour
+{
+    [Header("生成设置")]
+    [SerializeField] private GameObject tankPrefab;
+    [SerializeField] private Transform[] spawnPoints;
+
+    /// <summary>
+    /// 玩家加入时调用
+    /// </summary>
+    public override void OnStartServer()
+    {
+        base.OnStartServer();
+        NetworkManager.OnServerAddPlayer += OnServerAddPlayer;
+    }
+
+    public override void OnStopServer()
+    {
+        base.OnStopServer();
+        NetworkManager.OnServerAddPlayer -= OnServerAddPlayer;
+    }
+
+    void OnServerAddPlayer(NetworkConnectionToClient conn)
+    {
+        // 选择生成点
+        Vector3 spawnPos = GetSpawnPosition(conn.connectionId);
+        Quaternion spawnRot = Quaternion.identity;
+
+        // 生成坦克
+        GameObject tank = Instantiate(tankPrefab, spawnPos, spawnRot);
+        NetworkServer.AddPlayerForConnection(conn, tank);
+    }
+
+    /// <summary>
+    /// 获取生成位置
+    /// </summary>
+    private Vector3 GetSpawnPosition(int connectionId)
+    {
+        if (spawnPoints != null && spawnPoints.Length > 0)
+        {
+            int index = connectionId % spawnPoints.Length;
+            return spawnPoints[index].position;
+        }
+        else
+        {
+            // 默认：围绕原点分布
+            float angle = connectionId * 90f;
+            float radius = 10f;
+            return new Vector3(
+                Mathf.Cos(angle * Mathf.Deg2Rad) * radius,
+                1f,
+                Mathf.Sin(angle * Mathf.Deg2Rad) * radius
+            );
+        }
+    }
+}
+```
+
+- [ ] **Step 2: 验证编译**
+
+打开 Unity，检查 Console 是否有编译错误。预期：无错误。
+
+- [ ] **Step 3: 提交**
+
+```bash
+git add Assets/Project/Scripts/Core/NetworkSystem/PlayerSpawner_Mirror.cs
+git commit -m "feat(network): add PlayerSpawner_Mirror for tank spawning"
+```
+
+---
+
+### Task 5: 创建 NetworkDebugUI_Mirror
+
+**Files:**
+- 创建: `Assets/Project/Scripts/Debug/NetworkDebugUI_Mirror.cs`
+
+- [ ] **Step 1: 创建 NetworkDebugUI_Mirror 类**
+
+```csharp
+using Mirror;
+using UnityEngine;
+
+/// <summary>
+/// Mirror 网络调试 UI
+/// 提供创建房间、加入房间、快速匹配等功能
+/// </summary>
+public class NetworkDebugUI_Mirror : MonoBehaviour
+{
+    private string roomName = "TestRoom";
+    private string statusMessage = "未连接";
+    private bool showUI = true;
+
+    // 窗口位置和大小
+    private Rect windowRect = new Rect(10, 10, 250, 300);
+    private int windowId = 9999;
+
+    private NetworkManager manager;
+
+    void Start()
+    {
+        manager = NetworkManager.singleton;
+    }
+
+    void OnGUI()
+    {
+        if (!showUI) return;
+        windowRect = GUILayout.Window(windowId, windowRect, DrawWindow, "Mirror 网络调试");
+    }
+
+    void DrawWindow(int id)
+    {
+        GUILayout.BeginVertical();
+
+        // 房间名称输入
+        GUILayout.Label("房间名称:");
+        roomName = GUILayout.TextField(roomName, 20);
+
+        GUILayout.Space(5);
+
+        // 连接按钮
+        if (GUILayout.Button("创建房间 (Host)", GUILayout.Height(28)))
+        {
+            StartHost();
+        }
+
+        if (GUILayout.Button("仅启动服务器", GUILayout.Height(28)))
+        {
+            StartServer();
+        }
+
+        if (GUILayout.Button("加入房间 (Client)", GUILayout.Height(28)))
+        {
+            StartClient();
+        }
+
+        GUILayout.Space(5);
+
+        if (GUILayout.Button("断开连接", GUILayout.Height(25)))
+        {
+            StopConnection();
+        }
+
+        GUILayout.Space(10);
+
+        // 状态显示
+        GUILayout.Label("状态:");
+        GUILayout.Label(statusMessage, new GUIStyle(GUI.skin.label)
+        {
+            wordWrap = true,
+            fontSize = 11
+        });
+
+        // 连接信息
+        if (manager != null)
+        {
+            GUILayout.Label($"模式: {manager.mode}");
+            if (NetworkClient.isConnected)
+            {
+                GUILayout.Label("已连接到服务器");
+            }
+            if (NetworkServer.active)
+            {
+                GUILayout.Label("服务器运行中");
+            }
+        }
+
+        GUILayout.EndVertical();
+        GUI.DragWindow();
+    }
+
+    void StartHost()
+    {
+        if (manager == null) return;
+        statusMessage = "正在启动 Host...";
+        manager.StartHost();
+        statusMessage = "Host 启动成功";
+    }
+
+    void StartServer()
+    {
+        if (manager == null) return;
+        statusMessage = "正在启动服务器...";
+        manager.StartServer();
+        statusMessage = "服务器启动成功";
+    }
+
+    void StartClient()
+    {
+        if (manager == null) return;
+        statusMessage = "正在连接...";
+        manager.StartClient();
+        statusMessage = "已连接";
+    }
+
+    void StopConnection()
+    {
+        if (manager == null) return;
+
+        if (NetworkServer.active && NetworkClient.isConnected)
+        {
+            manager.StopHost();
+        }
+        else if (NetworkClient.isConnected)
+        {
+            manager.StopClient();
+        }
+        else if (NetworkServer.active)
+        {
+            manager.StopServer();
+        }
+
+        statusMessage = "已断开连接";
+    }
+
+    void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.Tab))
+        {
+            showUI = !showUI;
+            if (showUI)
+            {
+                Cursor.lockState = CursorLockMode.None;
+                Cursor.visible = true;
+            }
+            else
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
+    }
+}
+```
+
+- [ ] **Step 2: 验证编译**
+
+打开 Unity，检查 Console 是否有编译错误。预期：无错误。
+
+- [ ] **Step 3: 提交**
+
+```bash
+git add Assets/Project/Scripts/Debug/NetworkDebugUI_Mirror.cs
+git commit -m "feat(debug): add NetworkDebugUI_Mirror for network testing"
+```
+
+---
+
+### Task 6: 配置 Tank 预制体
+
+**Files:**
+- 修改: `Assets/Project/Prefabs/Tank.prefab`
+
+- [ ] **Step 1: 打开 Tank 预制体**
+
+1. 在 Project 窗口找到 `Assets/Project/Prefabs/Tank.prefab`
+2. 双击进入编辑模式
+
+- [ ] **Step 2: 添加 Mirror 组件**
+
+在 Inspector 中点击 "Add Component"，添加以下组件：
+
+1. `NetworkIdentity`
+2. `NetworkTransform`
+
+- [ ] **Step 3: 添加 NetworkTankAdapter_Mirror**
+
+1. 添加 `NetworkTankAdapter_Mirror` 组件
+2. 设置字段：
+   - **Movement**: 拖入 TankMovement 组件
+   - **Turrent**: 拖入 TankTurrent 组件
+   - **Fire**: 拖入 TankFire 组件
+   - **Health**: 拖入 TankHealth 组件
+   - **Input Action Asset**: 拖入 InputSystem_Actions 资产
+
+- [ ] **Step 4: 配置 NetworkTransform**
+
+1. 选择 `NetworkTransform` 组件
+2. 勾选 "Sync Position" 和 "Sync Rotation"
+3. 设置 "Interpolate Speed" 为 15
+
+- [ ] **Step 5: 保存预制体**
+
+1. 在 Inspector 顶部点击 "Overrides"
+2. 点击 "Apply All"
+
+- [ ] **Step 6: 提交**
+
+```bash
+git add Assets/Project/Prefabs/Tank.prefab
+git commit -m "feat(prefab): configure Tank prefab for Mirror networking"
+```
+
+---
+
+### Task 7: 配置场景
+
+**Files:**
+- 修改: `Assets/Scenes/SampleScene.unity`
+
+- [ ] **Step 1: 删除场景中的旧网络物体**
+
+1. 删除场景中的 `NetworkManager` 物体（如果有）
+2. 删除场景中的 `PlayerSpawner` 物体（如果有）
+3. 删除场景中的 `GameNetworkCallbacks` 物体（如果有）
+
+- [ ] **Step 2: 创建 Mirror NetworkManager**
+
+1. 在 Hierarchy 中创建空物体，命名为 "NetworkManager"
+2. 添加 `NetworkManager` 组件（Mirror 内置）
+3. 添加 `KcpTransport` 组件（Mirror 内置传输层）
+4. 设置 `NetworkManager` 组件：
+   - **Player Prefab**: 拖入 Tank 预制体
+   - **Spawn Info**: 设置生成位置（可选）
+
+- [ ] **Step 3: 创建 PlayerSpawner**
+
+1. 在 Hierarchy 中创建空物体，命名为 "PlayerSpawner"
+2. 添加 `PlayerSpawner_Mirror` 组件
+3. 设置字段：
+   - **Tank Prefab**: 拖入 Tank 预制体
+   - **Spawn Points**: 可以留空或添加生成点
+
+- [ ] **Step 4: 创建调试 UI**
+
+1. 在 Hierarchy 中创建空物体，命名为 "DebugUI"
+2. 添加 `NetworkDebugUI_Mirror` 组件
+
+- [ ] **Step 5: 保存场景**
+
+按 Ctrl+S 保存场景
+
+- [ ] **Step 6: 提交**
+
+```bash
+git add Assets/Scenes/SampleScene.unity
+git commit -m "feat(scene): configure scene for Mirror networking"
+```
+
+---
+
+### Task 8: 测试单机模式
+
+**Files:**
+- 无（测试任务）
+
+- [ ] **Step 1: 测试单机模式**
+
+1. 把 Tank 预制体拖入场景（不要通过 NetworkManager 生成）
+2. 点击 Play
+3. 测试移动（WASD）和开火
+4. 验证 TankController 和 TankInputSystem 正常工作
+
+- [ ] **Step 2: 验证预期行为**
+
+- 坦克可以移动（W/S 前进后退）
+- 坦克可以转向（A/D 左右）
+- 炮塔跟随鼠标旋转
+- 可以开火
+
+- [ ] **Step 3: 记录测试结果**
+
+如果发现问题，记录并修复。
+
+---
+
+### Task 9: 测试联机模式
+
+**Files:**
+- 无（测试任务）
+
+- [ ] **Step 1: 准备测试环境**
+
+1. 打开 Unity Editor
+2. 打开打包好的 EXE（或使用 ParrelSync 克隆）
+
+- [ ] **Step 2: 创建房间**
+
+1. Unity Editor 点击 Play
+2. 按 Tab 显示调试 UI
+3. 点击 "创建房间 (Host)"
+4. 等待 Host 启动成功
+
+- [ ] **Step 3: 加入房间**
+
+1. EXE 点击 Play
+2. 按 Tab 显示调试 UI
+3. 点击 "加入房间 (Client)"
+4. 等待连接成功
+
+- [ ] **Step 4: 测试联机功能**
+
+- 两个玩家都能看到对方的坦克
+- 两个玩家都能独立控制自己的坦克
+- 开火效果同步显示
+- 生命值同步
+
+- [ ] **Step 5: 验证预期行为**
+
+| 功能 | 预期行为 |
+|------|---------|
+| 移动 | 各自控制自己的坦克 |
+| 炮塔 | 各自独立旋转 |
+| 开火 | 所有客户端同步显示 |
+| 生命值 | 受伤时所有客户端同步更新 |
+
+- [ ] **Step 6: 记录测试结果**
+
+如果发现问题，记录并修复。
+
+---
+
+## 总结
+
+这个计划将 TankDemo 从 Photon Fusion 迁移到 Mirror 网络框架：
+
+1. **安装 Mirror 并清理 Fusion** - 移除旧代码
+2. **创建 SimpleInput** - 实现 ITankinput 接口
+3. **创建 NetworkTankAdapter_Mirror** - 核心网络适配器
+4. **创建 PlayerSpawner_Mirror** - 玩家生成器
+5. **创建 NetworkDebugUI_Mirror** - 调试 UI
+6. **配置 Tank 预制体** - 添加 Mirror 组件
+7. **配置场景** - 设置 NetworkManager
+8. **测试单机模式** - 验证本地功能
+9. **测试联机模式** - 验证网络功能
+
+**关键优势：**
+- 游戏逻辑层（TankMovement、TankFire 等）完全不变
+- 使用相同的 ITankinput 接口
+- 自动切换单机/联机模式
+- 学习曲线更平缓
