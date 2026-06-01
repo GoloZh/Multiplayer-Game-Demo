@@ -645,7 +645,7 @@ git commit -m "feat(debug): add NetworkDebugUI_Mirror for network testing"
 
 1. `NetworkIdentity`
 
-2. `NetworkTransform`
+2. `NetworkTransformHybrid`（注意：不是 NetworkTransform）
 - [ ] **Step 3: 添加 NetworkTankAdapter\_Mirror**
 1. 添加 `NetworkTankAdapter_Mirror` 组件
 
@@ -660,8 +660,8 @@ git commit -m "feat(debug): add NetworkDebugUI_Mirror for network testing"
    - **Health**: 拖入 TankHealth 组件
    
    - **Input Action Asset**: 拖入 InputSystem\_Actions 资产
-- [ ] **Step 4: 配置 NetworkTransform**
-1. 选择 `NetworkTransform` 组件
+- [ ] **Step 4: 配置 NetworkTransformHybrid**
+1. 选择 `NetworkTransformHybrid` 组件
 
 2. 勾选 "Sync Position" 和 "Sync Rotation"
 
