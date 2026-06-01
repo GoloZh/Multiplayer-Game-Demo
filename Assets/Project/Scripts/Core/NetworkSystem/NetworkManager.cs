@@ -238,12 +238,24 @@ public class NetworkManager : Singleton<NetworkManager>, INetworkRunnerCallbacks
 
     public void OnInput(NetworkRunner runner, NetworkInput input)
     {
-        // 收集本地玩家输入
+        // 直接收集本地玩家输入（不依赖 NetworkInputManager 的 BeforeUpdate）
+        TankNetworkInput tankInput = CollectInput();
+        input.Set(tankInput);
+    }
+
+    /// <summary>
+    /// 收集本地输入
+    /// </summary>
+    private TankNetworkInput CollectInput()
+    {
+        // 如果有 inputManager，使用它的输入
         if (inputManager != null)
         {
-            TankNetworkInput tankInput = inputManager.GetNetworkInput();
-            input.Set(tankInput);
+            return inputManager.GetNetworkInput();
         }
+
+        // 否则返回空输入
+        return default;
     }
 
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
