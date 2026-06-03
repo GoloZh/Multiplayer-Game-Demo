@@ -4,7 +4,6 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
-/// 使用 hasAuthority 确保只追随自己拥有的坦克
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
@@ -35,6 +34,9 @@ public class TankCamera : MonoBehaviour
 
     private Transform target;
     private Camera mainCamera;
+
+    // 本地玩家的 netId，用于识别正确的坦克
+    private uint localPlayerNetId = 0;
 
     void Awake()
     {
@@ -99,23 +101,42 @@ public class TankCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// 寻找本地玩家 - 使用 isOwned 判断所有权
+    /// 寻找本地玩家 - 使用 netId 识别
     /// </summary>
     void FindLocalPlayer()
     {
         // 联机模式
         if (NetworkClient.active)
         {
-            var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
-            foreach (var adapter in adapters)
+            // 第一次找到本地玩家时，记录其 netId
+            if (localPlayerNetId == 0)
             {
-                // 使用 isOwned 判断是否是自己拥有的坦克
-                if (adapter.isOwned)
+                var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+                foreach (var adapter in adapters)
                 {
-                    target = adapter.transform;
-                    Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, isOwned={adapter.isOwned}, isLocalPlayer={adapter.isLocalPlayer}");
-                    return;
+                    if (adapter.isLocalPlayer)
+                    {
+                        localPlayerNetId = adapter.netId;
+                        target = adapter.transform;
+                        Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, netId={adapter.netId}");
+                        return;
+                    }
                 }
+            }
+            else
+            {
+                // 使用记录的 netId 查找
+                var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+                foreach (var adapter in adapters)
+                {
+                    if (adapter.netId == localPlayerNetId)
+                    {
+                        target = adapter.transform;
+                        return;
+                    }
+                }
+                // 如果找不到，重置 netId
+                localPlayerNetId = 0;
             }
         }
         else
@@ -160,5 +181,6 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
+        localPlayerNetId = 0;
     }
 }
