@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
+/// 坦克主动注册自己，摄像机不需要搜索
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
@@ -35,9 +36,6 @@ public class TankCamera : MonoBehaviour
     private Transform target;
     private Camera mainCamera;
 
-    // 本地玩家的 netId，用于识别正确的坦克
-    private uint localPlayerNetId = 0;
-
     void Awake()
     {
         if (inputActionAsset != null)
@@ -58,11 +56,17 @@ public class TankCamera : MonoBehaviour
 
     void LateUpdate()
     {
-        if (target == null)
+        // 单机模式：如果没有目标，寻找 TankController
+        if (!NetworkClient.active && target == null)
         {
-            FindLocalPlayer();
-            if (target == null) return;
+            var tankController = FindAnyObjectByType<TankController>();
+            if (tankController != null)
+            {
+                target = tankController.transform;
+            }
         }
+
+        if (target == null) return;
 
         HandleInput();
         FollowTarget();
@@ -100,56 +104,6 @@ public class TankCamera : MonoBehaviour
         currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
     }
 
-    /// <summary>
-    /// 寻找本地玩家 - 使用 netId 识别
-    /// </summary>
-    void FindLocalPlayer()
-    {
-        // 联机模式
-        if (NetworkClient.active)
-        {
-            // 第一次找到本地玩家时，记录其 netId
-            if (localPlayerNetId == 0)
-            {
-                var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
-                foreach (var adapter in adapters)
-                {
-                    if (adapter.isLocalPlayer)
-                    {
-                        localPlayerNetId = adapter.netId;
-                        target = adapter.transform;
-                        Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, netId={adapter.netId}");
-                        return;
-                    }
-                }
-            }
-            else
-            {
-                // 使用记录的 netId 查找
-                var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
-                foreach (var adapter in adapters)
-                {
-                    if (adapter.netId == localPlayerNetId)
-                    {
-                        target = adapter.transform;
-                        return;
-                    }
-                }
-                // 如果找不到，重置 netId
-                localPlayerNetId = 0;
-            }
-        }
-        else
-        {
-            // 单机模式
-            var tankController = FindAnyObjectByType<TankController>();
-            if (tankController != null)
-            {
-                target = tankController.transform;
-            }
-        }
-    }
-
     void FollowTarget()
     {
         Quaternion rotation = Quaternion.Euler(currentPitch, currentYaw, 0);
@@ -157,6 +111,15 @@ public class TankCamera : MonoBehaviour
 
         transform.position = Vector3.Lerp(transform.position, targetPosition, positionSmoothSpeed * Time.deltaTime);
         transform.rotation = Quaternion.Slerp(transform.rotation, rotation, rotationSmoothSpeed * Time.deltaTime);
+    }
+
+    /// <summary>
+    /// 由坦克调用，告诉摄像机跟随谁
+    /// </summary>
+    public void Follow(Transform newTarget)
+    {
+        target = newTarget;
+        Debug.Log($"[TankCamera] 跟随目标: {newTarget.name}");
     }
 
     public Ray GetCenterRay()
@@ -181,6 +144,5 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
-        localPlayerNetId = 0;
     }
 }

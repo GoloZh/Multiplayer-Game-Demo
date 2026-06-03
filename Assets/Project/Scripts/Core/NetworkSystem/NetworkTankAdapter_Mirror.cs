@@ -113,12 +113,16 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         SetupAimLayerMask();
 
         // 优先使用 TankCamera 的摄像机，确保与 Game 视图一致
-        var tankCamera = FindAnyObjectByType<TankCamera>();
+        //var tankCamera = FindAnyObjectByType<TankCamera>();
+        var tankCamera = GetComponentInChildren<TankCamera>();
+        //if (tankCamera != null)
+        //{
+        //    mainCamera = tankCamera.GetComponent<Camera>();
+        //}
         if (tankCamera != null)
         {
             mainCamera = tankCamera.GetComponent<Camera>();
         }
-
         // 如果没有 TankCamera，使用 Camera.main
         if (mainCamera == null)
         {
@@ -133,6 +137,14 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (isLocalPlayer)
         {
             DisableLegacyInputSystem();
+
+            // 告诉摄像机跟随本地玩家
+            var tankCamera = FindAnyObjectByType<TankCamera>();
+            if (tankCamera != null)
+            {
+                tankCamera.Follow(transform);
+                Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 注册到摄像机");
+            }
         }
         else
         {
