@@ -15,9 +15,11 @@ public class TankCamera : MonoBehaviour
     [Header("瞄准设置")]
     [SerializeField] private float rayDistance = 1000f;
 
+    private const float FindTargetInterval = 0.5f;
+    private float findTargetTimer;
+
     private Transform target;
     private Camera mainCamera;
-    private bool isFollowing = false;
 
     void Awake()
     {
@@ -28,18 +30,17 @@ public class TankCamera : MonoBehaviour
         }
     }
 
-    void Start()
-    {
-        // 初始时禁用跟随，等待本地玩家生成
-        isFollowing = false;
-    }
-
     void LateUpdate()
     {
-        // 如果没有目标，持续寻找
+        // 如果没有目标，按间隔轮询寻找（避免每帧调用 FindObjectsOfType）
         if (target == null)
         {
-            FindLocalPlayer();
+            findTargetTimer -= Time.deltaTime;
+            if (findTargetTimer <= 0f)
+            {
+                findTargetTimer = FindTargetInterval;
+                FindLocalPlayer();
+            }
             return;
         }
 
@@ -60,7 +61,6 @@ public class TankCamera : MonoBehaviour
             if (adapter.isLocalPlayer)
             {
                 target = adapter.transform;
-                isFollowing = true;
                 Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}");
                 return;
             }
@@ -73,7 +73,6 @@ public class TankCamera : MonoBehaviour
             if (tankController != null)
             {
                 target = tankController.transform;
-                isFollowing = true;
                 Debug.Log($"[TankCamera] 单机模式 - 跟随: {tankController.name}");
             }
         }
@@ -141,6 +140,5 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
-        isFollowing = false;
     }
 }
