@@ -119,7 +119,7 @@ public class TankCamera : MonoBehaviour
     public void Follow(Transform newTarget)
     {
         target = newTarget;
-        Debug.Log($"[TankCamera] 跟随目标: {newTarget.name}");
+        Debug.Log($"[TankCamera] 跟随目标: {newTarget.name}, 当前摄像机: {gameObject.name}");
     }
 
     public Ray GetCenterRay()
