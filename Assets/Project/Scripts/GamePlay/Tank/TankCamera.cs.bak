@@ -1,0 +1,184 @@
+using Mirror;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+/// <summary>
+/// 坦克摄像机 - 支持单机和联机模式
+/// </summary>
+public class TankCamera : MonoBehaviour
+{
+    [Header("跟随设置")]
+    [SerializeField] private Vector3 offset = new Vector3(0, 5, -10);
+    [SerializeField] private float positionSmoothSpeed = 5f;
+    [SerializeField] private float rotationSmoothSpeed = 3f;
+    [SerializeField] private Transform target;
+    [Header("瞄准设置")]
+    [SerializeField] private float rayDistance = 1000f;
+
+    [Header("输入组件")]
+    [SerializeField] private InputActionAsset inputActionAsset;
+
+
+    [Header("鼠标灵敏度")]
+    [SerializeField] private float mouseSensitivityX = 0.3f;
+    [SerializeField] private float mouseSensitivityY = 0.1f;
+
+    [Header("角度限制")]
+    [SerializeField] private float maxPitch = 0f;
+    [SerializeField] private float minPitch = -30f;
+
+
+    //输入相关
+    private InputActionMap tankMap;
+    private InputAction lookAction;
+
+    private float currentYaw;    //水平角度
+    private float currentPitch;  //俯仰角度
+
+    
+    private Camera mainCamera;
+
+    void Awake()
+    {
+        if (inputActionAsset == null)
+        {
+            return;
+        }
+        tankMap = inputActionAsset.FindActionMap("Tank");
+        if (tankMap == null) return;
+        lookAction = tankMap.FindAction("Look");
+        if(lookAction == null) return;
+
+
+        mainCamera = GetComponent<Camera>();
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
+    }
+
+    void Start()
+    {
+        // 寻找跟随目标
+        FindTarget();
+    }
+
+    void LateUpdate()
+    {
+        // 如果没有目标，重新寻找
+        if (target == null)
+        {
+            FindTarget();
+            return;
+        }
+        HandleInput();
+        // 跟随目标
+        FollowTarget();
+    }
+
+
+    private void OnEnable()
+    {
+        tankMap?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        tankMap?.Disable();
+    }
+
+    /// <summary>
+    /// 处理输入
+    /// </summary>
+    private void HandleInput()
+    {
+        Vector2 lookInput;
+        //安全检验
+        if (lookAction != null)
+        {
+            lookInput = lookAction.ReadValue<Vector2>();
+        }
+        else
+        {
+            lookInput = Mouse.current.delta.ReadValue();
+        }
+
+        float mouseX = lookInput.x * mouseSensitivityX;
+        float mouseY = lookInput.y * mouseSensitivityY;
+
+        currentPitch -= mouseY;
+        currentYaw += mouseX;
+
+        currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
+
+    }
+
+    /// <summary>
+    /// 寻找跟随目标
+    /// </summary>
+    void FindTarget()
+    {
+        // 检测是否是联机模式
+        if (NetworkManager.singleton != null)
+        {
+            // 联机模式：寻找本地玩家的坦克
+            var tanks = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+            foreach (var tank in tanks)
+            {
+                if (tank.isLocalPlayer)
+                {
+                    target = tank.transform;
+                    Debug.Log($"[TankCamera] 联机模式 - 跟随本地玩家: {tank.name}");
+                    return;
+                }
+            }
+        }
+        else
+        {
+            // 单机模式：寻找本地坦克
+            var tankController = FindAnyObjectByType<TankController>();
+            if (tankController != null)
+            {
+                target = tankController.transform;
+                Debug.Log($"[TankCamera] 单机模式 - 跟随坦克: {tankController.name}");
+            }
+        }
+        
+    }
+
+    /// <summary>
+    /// 跟随目标
+    /// </summary>
+    void FollowTarget()
+    {
+        Quaternion rotation = Quaternion.Euler(currentPitch, currentYaw, 0);
+        Vector3 targetPosition = target.position + rotation * offset;
+        transform.position = Vector3.Lerp(transform.position, targetPosition, positionSmoothSpeed * Time.deltaTime);
+        transform.rotation = Quaternion.Slerp(transform.rotation, rotation, rotationSmoothSpeed * Time.deltaTime);
+    }
+
+    /// <summary>
+    /// 获取摄像机中心射线（供瞄准使用）
+    /// </summary>
+    public Ray GetCenterRay()
+    {
+        if (mainCamera != null)
+        {
+            return mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+        }
+        return new Ray(transform.position, transform.forward);
+    }
+
+    /// <summary>
+    /// 获取瞄准点
+    /// </summary>
+    public Vector3 GetAimPoint()
+    {
+        Ray ray = GetCenterRay();
+        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
+        {
+            return hit.point;
+        }
+        return ray.origin + ray.direction * rayDistance;
+    }
+}
