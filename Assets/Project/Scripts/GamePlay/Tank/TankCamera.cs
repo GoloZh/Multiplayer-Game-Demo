@@ -1,28 +1,59 @@
 using Mirror;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
-/// 自动寻找并追随本地玩家的坦克
+/// 自动寻找并追随本地玩家的坦克，支持鼠标控制视角
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
     [Header("跟随设置")]
     [SerializeField] private Vector3 offset = new Vector3(0, 5, -10);
-    [SerializeField] private float smoothSpeed = 5f;
-    [SerializeField] private float rotationSpeed = 3f;
+    [SerializeField] private float positionSmoothSpeed = 5f;
+    [SerializeField] private float rotationSmoothSpeed = 3f;
 
     [Header("瞄准设置")]
     [SerializeField] private float rayDistance = 1000f;
 
-    private const float FindTargetInterval = 0.5f;
-    private float findTargetTimer;
+    [Header("输入组件")]
+    [SerializeField] private InputActionAsset inputActionAsset;
+
+    [Header("鼠标灵敏度")]
+    [SerializeField] private float mouseSensitivityX = 0.3f;
+    [SerializeField] private float mouseSensitivityY = 0.1f;
+
+    [Header("角度限制")]
+    [SerializeField] private float maxPitch = 0f;
+    [SerializeField] private float minPitch = -30f;
+
+    // 输入相关
+    private InputActionMap tankMap;
+    private InputAction lookAction;
+
+    private float currentYaw;    // 水平角度
+    private float currentPitch;  // 俯仰角度
 
     private Transform target;
     private Camera mainCamera;
 
+    // 搜索目标计时器
+    private const float FindTargetInterval = 0.5f;
+    private float findTargetTimer;
+
     void Awake()
     {
+        // 初始化输入系统
+        if (inputActionAsset != null)
+        {
+            tankMap = inputActionAsset.FindActionMap("Tank");
+            if (tankMap != null)
+            {
+                lookAction = tankMap.FindAction("Look");
+            }
+        }
+
+        // 缓存摄像机引用
         mainCamera = GetComponent<Camera>();
         if (mainCamera == null)
         {
@@ -32,20 +63,63 @@ public class TankCamera : MonoBehaviour
 
     void LateUpdate()
     {
-        // 如果没有目标，按间隔轮询寻找（避免每帧调用 FindObjectsOfType）
+        // 如果没有目标，定时寻找
         if (target == null)
         {
             findTargetTimer -= Time.deltaTime;
             if (findTargetTimer <= 0f)
             {
-                findTargetTimer = FindTargetInterval;
                 FindLocalPlayer();
+                findTargetTimer = FindTargetInterval;
             }
             return;
         }
 
+        // 处理鼠标输入
+        HandleInput();
+
         // 跟随目标
         FollowTarget();
+    }
+
+    private void OnEnable()
+    {
+        tankMap?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        tankMap?.Disable();
+    }
+
+    /// <summary>
+    /// 处理鼠标输入
+    /// </summary>
+    private void HandleInput()
+    {
+        Vector2 lookInput;
+
+        // 安全检验：优先使用 Input Action，否则使用鼠标直接输入
+        if (lookAction != null)
+        {
+            lookInput = lookAction.ReadValue<Vector2>();
+        }
+        else if (Mouse.current != null)
+        {
+            lookInput = Mouse.current.delta.ReadValue();
+        }
+        else
+        {
+            return;
+        }
+
+        float mouseX = lookInput.x * mouseSensitivityX;
+        float mouseY = lookInput.y * mouseSensitivityY;
+
+        currentPitch -= mouseY;
+        currentYaw += mouseX;
+
+        currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
     }
 
     /// <summary>
@@ -53,27 +127,28 @@ public class TankCamera : MonoBehaviour
     /// </summary>
     void FindLocalPlayer()
     {
-        // 方法1：通过 NetworkTankAdapter_Mirror 查找
-        var adapters = FindObjectsOfType<NetworkTankAdapter_Mirror>();
-        foreach (var adapter in adapters)
+        // 联机模式：寻找本地玩家的坦克
+        if (NetworkManager.singleton != null)
         {
-            // 关键：只追随本地玩家
-            if (adapter.isLocalPlayer)
+            var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+            foreach (var adapter in adapters)
             {
-                target = adapter.transform;
-                Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}");
-                return;
+                if (adapter.isLocalPlayer)
+                {
+                    target = adapter.transform;
+                    Debug.Log($"[TankCamera] 联机模式 - 跟随本地玩家: {adapter.name}");
+                    return;
+                }
             }
         }
-
-        // 方法2：如果没找到适配器，尝试单机模式
-        if (NetworkManager.singleton == null)
+        else
         {
-            var tankController = FindObjectOfType<TankController>();
+            // 单机模式：寻找本地坦克
+            var tankController = FindAnyObjectByType<TankController>();
             if (tankController != null)
             {
                 target = tankController.transform;
-                Debug.Log($"[TankCamera] 单机模式 - 跟随: {tankController.name}");
+                Debug.Log($"[TankCamera] 单机模式 - 跟随坦克: {tankController.name}");
             }
         }
     }
@@ -83,28 +158,25 @@ public class TankCamera : MonoBehaviour
     /// </summary>
     void FollowTarget()
     {
+        // 根据鼠标输入计算旋转
+        Quaternion rotation = Quaternion.Euler(currentPitch, currentYaw, 0);
+
         // 计算目标位置
-        Vector3 desiredPosition = target.position + target.TransformDirection(offset);
+        Vector3 targetPosition = target.position + rotation * offset;
 
         // 平滑移动
-        Vector3 smoothedPosition = Vector3.Lerp(
+        transform.position = Vector3.Lerp(
             transform.position,
-            desiredPosition,
-            smoothSpeed * Time.deltaTime
+            targetPosition,
+            positionSmoothSpeed * Time.deltaTime
         );
-        transform.position = smoothedPosition;
 
-        // 看向目标
-        Vector3 lookDirection = target.position - transform.position;
-        if (lookDirection.magnitude > 0.1f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(lookDirection);
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                rotationSpeed * Time.deltaTime
-            );
-        }
+        // 平滑旋转
+        transform.rotation = Quaternion.Slerp(
+            transform.rotation,
+            rotation,
+            rotationSmoothSpeed * Time.deltaTime
+        );
     }
 
     /// <summary>
@@ -140,5 +212,6 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
+        findTargetTimer = 0f;
     }
 }
