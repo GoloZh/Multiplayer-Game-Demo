@@ -23,6 +23,9 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     [SerializeField] private Transform turrentBody;
     [SerializeField] private Transform gunBody;
 
+    [Header("开火点")]
+    [SerializeField] private Transform firePoint;
+
     #endregion
 
     #region 炮塔参数
@@ -113,8 +116,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
     private void Start()
     {
-        Debug.Log($"[NetworkTankAdapter] {gameObject.name} 启动 - isLocalPlayer: {isLocalPlayer}, isServer: {isServer}");
-
         if (NetworkManager.singleton == null) return;
 
         if (isLocalPlayer)
@@ -128,7 +129,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
             if (rb != null)
             {
                 rb.isKinematic = true;
-                Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 远程玩家，设置为 Kinematic");
             }
         }
 
@@ -264,7 +264,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (moveAction != null && fireAction != null)
         {
             isSetup = true;
-            Debug.Log("[NetworkTankAdapter] Input System setup complete");
         }
         else
         {
@@ -307,59 +306,33 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
     #region 炮塔瞄准
 
-    // 调试日志计时器
-    private float turretDebugTimer = 0f;
-    private const float TurretDebugInterval = 0.5f;
-
-    // 射线遮罩：忽略 Player 层，避免命中自己的坦克或队友的坦克
+    // 射线遮罩：忽略 Player 层
     private int aimLayerMask;
 
     private void SetupAimLayerMask()
     {
-        // 忽略 Player 层（Layer 6 通常是 Player）
         aimLayerMask = ~LayerMask.GetMask("Player");
-        // 如果 Player 层不存在，则使用默认遮罩（忽略所有层）
         if (aimLayerMask == 0)
         {
-            aimLayerMask = ~0; // 检测所有层
-            Debug.LogWarning("[NetworkTankAdapter] 未找到 Player 层，射线将检测所有层");
+            aimLayerMask = ~0;
         }
     }
 
     /// <summary>
-    /// 计算瞄准点（不依赖 TankCamera）
+    /// 计算瞄准点
     /// </summary>
     private void CalculateAimPoint()
     {
         if (mainCamera == null)
         {
             mainCamera = Camera.main;
-            if (mainCamera == null)
-            {
-                Debug.LogWarning($"[NetworkTankAdapter] {gameObject.name} - 无法获取 Camera.main!");
-                return;
-            }
+            if (mainCamera == null) return;
         }
 
         Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
-
-        // 使用 LayerMask 忽略 Player 层，避免命中玩家坦克
         aimPoint = Physics.Raycast(ray, out RaycastHit hit, rayDistance, aimLayerMask)
             ? hit.point
             : ray.origin + ray.direction * rayDistance;
-
-        // 调试日志
-        turretDebugTimer -= Time.deltaTime;
-        if (turretDebugTimer <= 0f)
-        {
-            turretDebugTimer = TurretDebugInterval;
-            Debug.Log($"[TurretAim] {gameObject.name} - " +
-                      $"mainCamera: {mainCamera.name}, " +
-                      $"rayOrigin: {ray.origin}, " +
-                      $"rayDir: {ray.direction}, " +
-                      $"aimPoint: {aimPoint}, " +
-                      $"hitObject: {(hit.collider != null ? hit.collider.name : "none")}");
-        }
     }
 
     /// <summary>
@@ -394,6 +367,19 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
             Quaternion.Euler(targetPitch, 0, 0),
             gunRotateSpeed * Time.deltaTime
         );
+
+        // 调试日志：显示射线和 FirePoint 位置
+        if (isLocalPlayer && mainCamera != null)
+        {
+            Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+            Debug.DrawRay(ray.origin, ray.direction * 100f, Color.red);
+            Debug.DrawRay(turrentBody.position, (aimPoint - turrentBody.position).normalized * 50f, Color.green);
+
+            if (firePoint != null)
+            {
+                Debug.DrawRay(firePoint.position, firePoint.forward * 20f, Color.blue);
+            }
+        }
     }
 
     #endregion
@@ -440,7 +426,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     void RpcFireEffect()
     {
         // 播放开火特效、音效等
-        Debug.Log("Fire effect!");
     }
 
     /// <summary>
@@ -449,7 +434,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     void OnHealthChanged(float oldHealth, float newHealth)
     {
         // 更新 UI
-        Debug.Log($"Health changed: {oldHealth} -> {newHealth}");
     }
 
     #endregion
@@ -465,14 +449,12 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (tankController != null)
         {
             tankController.enabled = false;
-            Debug.Log("[NetworkTankAdapter] Disabled TankController");
         }
 
         var tankInputSystem = GetComponent<TankInputSystem>();
         if (tankInputSystem != null)
         {
             tankInputSystem.enabled = false;
-            Debug.Log("[NetworkTankAdapter] Disabled TankInputSystem");
         }
     }
 
