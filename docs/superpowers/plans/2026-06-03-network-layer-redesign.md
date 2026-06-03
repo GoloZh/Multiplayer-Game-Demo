@@ -152,6 +152,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (isLocalPlayer)
         {
             DisableLegacyInputSystem();
+            // 注册到摄像机系统，让摄像机追随本地玩家
+            TankCamera.RegisterLocalPlayer(transform);
         }
 
         if (health != null)
@@ -475,11 +477,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
         if (isLocalPlayer)
         {
-            var camera = FindObjectOfType<TankCamera>();
-            if (camera != null)
-            {
-                camera.ResetTarget();
-            }
+            // 注销摄像机追踪
+            TankCamera.UnregisterLocalPlayer();
         }
     }
 
@@ -521,32 +520,85 @@ git commit -m "feat(network): rewrite NetworkTankAdapter_Mirror with hybrid sync
 cp Assets/Project/Scripts/GamePlay/Tank/TankCamera.cs Assets/Project/Scripts/GamePlay/Tank/TankCamera.cs.bak
 ```
 
-- [ ] **Step 2: 重写 TankCamera 支持网络模式**
+- [ ] **Step 2: 重写 TankCamera 支持网络模式（使用静态注册机制）**
 
 ```csharp
 using Mirror;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
-/// 自动寻找并追随本地玩家的坦克
+/// 使用主动注册机制追踪本地玩家，避免搜索错误
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
     [Header("跟随设置")]
     [SerializeField] private Vector3 offset = new Vector3(0, 5, -10);
-    [SerializeField] private float smoothSpeed = 5f;
-    [SerializeField] private float rotationSpeed = 3f;
+    [SerializeField] private float positionSmoothSpeed = 5f;
+    [SerializeField] private float rotationSmoothSpeed = 3f;
 
     [Header("瞄准设置")]
     [SerializeField] private float rayDistance = 1000f;
 
+    [Header("输入组件")]
+    [SerializeField] private InputActionAsset inputActionAsset;
+
+    [Header("鼠标灵敏度")]
+    [SerializeField] private float mouseSensitivityX = 0.3f;
+    [SerializeField] private float mouseSensitivityY = 0.1f;
+
+    [Header("角度限制")]
+    [SerializeField] private float maxPitch = 0f;
+    [SerializeField] private float minPitch = -30f;
+
+    // 输入相关
+    private InputActionMap tankMap;
+    private InputAction lookAction;
+
+    private float currentYaw;    // 水平角度
+    private float currentPitch;  // 俯仰角度
+
+    // 目标追踪 - 使用静态注册机制
+    private static Transform localPlayerTarget;
     private Transform target;
     private Camera mainCamera;
-    private bool isFollowing = false;
+
+    // 搜索目标计时器（仅用于单机模式）
+    private const float FindTargetInterval = 0.5f;
+    private float findTargetTimer;
+
+    /// <summary>
+    /// 由 NetworkTankAdapter_Mirror 调用，注册本地玩家目标
+    /// </summary>
+    public static void RegisterLocalPlayer(Transform playerTransform)
+    {
+        localPlayerTarget = playerTransform;
+        Debug.Log($"[TankCamera] 注册本地玩家: {playerTransform.name}");
+    }
+
+    /// <summary>
+    /// 由 NetworkTankAdapter_Mirror 调用，注销本地玩家目标
+    /// </summary>
+    public static void UnregisterLocalPlayer()
+    {
+        Debug.Log($"[TankCamera] 注销本地玩家");
+        localPlayerTarget = null;
+    }
 
     void Awake()
     {
+        // 初始化输入系统
+        if (inputActionAsset != null)
+        {
+            tankMap = inputActionAsset.FindActionMap("Tank");
+            if (tankMap != null)
+            {
+                lookAction = tankMap.FindAction("Look");
+            }
+        }
+
+        // 缓存摄像机引用
         mainCamera = GetComponent<Camera>();
         if (mainCamera == null)
         {
@@ -554,54 +606,89 @@ public class TankCamera : MonoBehaviour
         }
     }
 
-    void Start()
-    {
-        // 初始时禁用跟随，等待本地玩家生成
-        isFollowing = false;
-    }
-
     void LateUpdate()
     {
-        // 如果没有目标，持续寻找
-        if (target == null)
+        // 优先使用静态注册的目标
+        if (localPlayerTarget != null)
         {
-            FindLocalPlayer();
+            if (target != localPlayerTarget)
+            {
+                target = localPlayerTarget;
+                Debug.Log($"[TankCamera] 切换到注册的本地玩家: {target.name}");
+            }
+        }
+        // 如果没有注册的目标，尝试搜索（单机模式）
+        else if (target == null)
+        {
+            findTargetTimer -= Time.deltaTime;
+            if (findTargetTimer <= 0f)
+            {
+                FindSinglePlayerTarget();
+                findTargetTimer = FindTargetInterval;
+            }
             return;
         }
+
+        // 处理鼠标输入
+        HandleInput();
 
         // 跟随目标
         FollowTarget();
     }
 
-    /// <summary>
-    /// 寻找本地玩家的坦克
-    /// </summary>
-    void FindLocalPlayer()
+    private void OnEnable()
     {
-        // 方法1：通过 NetworkTankAdapter_Mirror 查找
-        var adapters = FindObjectsOfType<NetworkTankAdapter_Mirror>();
-        foreach (var adapter in adapters)
+        tankMap?.Enable();
+    }
+
+    private void OnDisable()
+    {
+        tankMap?.Disable();
+    }
+
+    /// <summary>
+    /// 处理鼠标输入
+    /// </summary>
+    private void HandleInput()
+    {
+        Vector2 lookInput;
+
+        // 安全检验：优先使用 Input Action，否则使用鼠标直接输入
+        if (lookAction != null)
         {
-            // 关键：只追随本地玩家
-            if (adapter.isLocalPlayer)
-            {
-                target = adapter.transform;
-                isFollowing = true;
-                Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}");
-                return;
-            }
+            lookInput = lookAction.ReadValue<Vector2>();
+        }
+        else if (Mouse.current != null)
+        {
+            lookInput = Mouse.current.delta.ReadValue();
+        }
+        else
+        {
+            return;
         }
 
-        // 方法2：如果没找到适配器，尝试单机模式
-        if (NetworkManager.singleton == null)
+        float mouseX = lookInput.x * mouseSensitivityX;
+        float mouseY = lookInput.y * mouseSensitivityY;
+
+        currentPitch -= mouseY;
+        currentYaw += mouseX;
+
+        currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
+    }
+
+    /// <summary>
+    /// 单机模式下寻找目标
+    /// </summary>
+    void FindSinglePlayerTarget()
+    {
+        // 仅在单机模式下搜索
+        if (NetworkManager.singleton != null) return;
+
+        var tankController = FindAnyObjectByType<TankController>();
+        if (tankController != null)
         {
-            var tankController = FindObjectOfType<TankController>();
-            if (tankController != null)
-            {
-                target = tankController.transform;
-                isFollowing = true;
-                Debug.Log($"[TankCamera] 单机模式 - 跟随: {tankController.name}");
-            }
+            target = tankController.transform;
+            Debug.Log($"[TankCamera] 单机模式 - 跟随坦克: {tankController.name}");
         }
     }
 
@@ -610,28 +697,25 @@ public class TankCamera : MonoBehaviour
     /// </summary>
     void FollowTarget()
     {
+        // 根据鼠标输入计算旋转
+        Quaternion rotation = Quaternion.Euler(currentPitch, currentYaw, 0);
+
         // 计算目标位置
-        Vector3 desiredPosition = target.position + target.TransformDirection(offset);
+        Vector3 targetPosition = target.position + rotation * offset;
 
         // 平滑移动
-        Vector3 smoothedPosition = Vector3.Lerp(
+        transform.position = Vector3.Lerp(
             transform.position,
-            desiredPosition,
-            smoothSpeed * Time.deltaTime
+            targetPosition,
+            positionSmoothSpeed * Time.deltaTime
         );
-        transform.position = smoothedPosition;
 
-        // 看向目标
-        Vector3 lookDirection = target.position - transform.position;
-        if (lookDirection.magnitude > 0.1f)
-        {
-            Quaternion targetRotation = Quaternion.LookRotation(lookDirection);
-            transform.rotation = Quaternion.Slerp(
-                transform.rotation,
-                targetRotation,
-                rotationSpeed * Time.deltaTime
-            );
-        }
+        // 平滑旋转
+        transform.rotation = Quaternion.Slerp(
+            transform.rotation,
+            rotation,
+            rotationSmoothSpeed * Time.deltaTime
+        );
     }
 
     /// <summary>
@@ -667,7 +751,8 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
-        isFollowing = false;
+        localPlayerTarget = null;
+        findTargetTimer = 0f;
     }
 }
 ```
@@ -878,7 +963,7 @@ git commit -m "tweak: optimize network sync parameters based on testing"
 这个计划将 TankDemo 的网络层重新设计为混合同步架构：
 
 1. **重写 NetworkTankAdapter_Mirror** - 实现混合同步架构
-2. **修改 TankCamera** - 支持网络模式自动寻找本地玩家
+2. **修改 TankCamera** - 支持网络模式，使用静态注册机制追踪本地玩家
 3. **配置 Tank_Network 预制体** - 挂载新组件
 4. **测试单机模式** - 验证基础功能
 5. **测试联机模式** - 验证同步效果
@@ -888,5 +973,15 @@ git commit -m "tweak: optimize network sync parameters based on testing"
 
 - 炮塔旋转本地立即响应，远程同步
 - 移动逻辑本地/远程一致
-- 摄像机各自追随各自的坦克
+- 摄像机使用静态注册机制，确保各自追随各自的坦克
 - 解耦瞄准系统，避免 TankCamera 依赖问题
+
+**重要修复：摄像机追踪机制**
+
+原方案使用 `FindObjectsByType` 搜索 `isLocalPlayer`，但测试发现这会导致摄像机追随错误的玩家（后加入的玩家会被所有摄像机追随）。
+
+**新方案：静态注册机制**
+- `TankCamera.RegisterLocalPlayer(Transform)` - 由 NetworkTankAdapter_Mirror 在 Start() 中调用
+- `TankCamera.UnregisterLocalPlayer()` - 由 NetworkTankAdapter_Mirror 在 OnStopClient() 中调用
+- 使用静态变量 `localPlayerTarget` 存储本地玩家引用
+- 不再依赖搜索，确保每个客户端的摄像机只追随自己的坦克
