@@ -306,6 +306,10 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
     #region 炮塔瞄准
 
+    // 调试日志计时器
+    private float turretDebugTimer = 0f;
+    private const float TurretDebugInterval = 0.5f;
+
     /// <summary>
     /// 计算瞄准点（不依赖 TankCamera）
     /// </summary>
@@ -314,13 +318,30 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (mainCamera == null)
         {
             mainCamera = Camera.main;
-            if (mainCamera == null) return;
+            if (mainCamera == null)
+            {
+                Debug.LogWarning($"[NetworkTankAdapter] {gameObject.name} - 无法获取 Camera.main!");
+                return;
+            }
         }
 
         Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
         aimPoint = Physics.Raycast(ray, out RaycastHit hit, rayDistance)
             ? hit.point
             : ray.origin + ray.direction * rayDistance;
+
+        // 调试日志
+        turretDebugTimer -= Time.deltaTime;
+        if (turretDebugTimer <= 0f)
+        {
+            turretDebugTimer = TurretDebugInterval;
+            Debug.Log($"[TurretAim] {gameObject.name} - " +
+                      $"mainCamera: {mainCamera.name}, " +
+                      $"rayOrigin: {ray.origin}, " +
+                      $"rayDir: {ray.direction}, " +
+                      $"aimPoint: {aimPoint}, " +
+                      $"hitObject: {(hit.collider != null ? hit.collider.name : "none")}");
+        }
     }
 
     /// <summary>
