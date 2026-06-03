@@ -119,6 +119,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         if (isLocalPlayer)
         {
             DisableLegacyInputSystem();
+            // 注册到摄像机系统，让摄像机追随本地玩家
+            TankCamera.RegisterLocalPlayer(transform);
         }
 
         if (health != null)
@@ -444,11 +446,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
         if (isLocalPlayer)
         {
-            var camera = FindObjectOfType<TankCamera>();
-            if (camera != null)
-            {
-                camera.ResetTarget();
-            }
+            // 注销摄像机追踪
+            TankCamera.UnregisterLocalPlayer();
         }
     }
 
