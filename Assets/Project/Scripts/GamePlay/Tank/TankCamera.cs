@@ -99,7 +99,7 @@ public class TankCamera : MonoBehaviour
     }
 
     /// <summary>
-    /// 寻找本地玩家 - 使用 hasAuthority 而非 isLocalPlayer
+    /// 寻找本地玩家 - 使用 isOwned 判断所有权
     /// </summary>
     void FindLocalPlayer()
     {
@@ -109,11 +109,11 @@ public class TankCamera : MonoBehaviour
             var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
             foreach (var adapter in adapters)
             {
-                // 使用 hasAuthority 判断是否是自己拥有的坦克
-                if (adapter.hasAuthority)
+                // 使用 isOwned 判断是否是自己拥有的坦克
+                if (adapter.isOwned)
                 {
                     target = adapter.transform;
-                    Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, hasAuthority={adapter.hasAuthority}, isLocalPlayer={adapter.isLocalPlayer}");
+                    Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, isOwned={adapter.isOwned}, isLocalPlayer={adapter.isLocalPlayer}");
                     return;
                 }
             }
