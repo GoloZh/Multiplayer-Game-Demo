@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
-/// 使用主动注册机制追踪本地玩家，避免搜索错误
+/// 使用 NetworkClient.localPlayer 获取本地玩家，确保只追随自己的坦克
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
@@ -34,32 +34,12 @@ public class TankCamera : MonoBehaviour
     private float currentYaw;    // 水平角度
     private float currentPitch;  // 俯仰角度
 
-    // 目标追踪 - 使用静态注册机制
-    private static Transform localPlayerTarget;
     private Transform target;
     private Camera mainCamera;
 
     // 搜索目标计时器（仅用于单机模式）
     private const float FindTargetInterval = 0.5f;
     private float findTargetTimer;
-
-    /// <summary>
-    /// 由 NetworkTankAdapter_Mirror 调用，注册本地玩家目标
-    /// </summary>
-    public static void RegisterLocalPlayer(Transform playerTransform)
-    {
-        localPlayerTarget = playerTransform;
-        Debug.Log($"[TankCamera] 注册本地玩家: {playerTransform.name}");
-    }
-
-    /// <summary>
-    /// 由 NetworkTankAdapter_Mirror 调用，注销本地玩家目标
-    /// </summary>
-    public static void UnregisterLocalPlayer()
-    {
-        Debug.Log($"[TankCamera] 注销本地玩家");
-        localPlayerTarget = null;
-    }
 
     void Awake()
     {
@@ -83,17 +63,18 @@ public class TankCamera : MonoBehaviour
 
     void LateUpdate()
     {
-        // 优先使用静态注册的目标
-        if (localPlayerTarget != null)
+        // 联机模式：使用 NetworkClient.localPlayer 获取本地玩家
+        if (NetworkClient.active && NetworkClient.localPlayer != null)
         {
-            if (target != localPlayerTarget)
+            Transform localPlayerTransform = NetworkClient.localPlayer.transform;
+            if (target != localPlayerTransform)
             {
-                target = localPlayerTarget;
-                Debug.Log($"[TankCamera] 切换到注册的本地玩家: {target.name}");
+                target = localPlayerTransform;
+                Debug.Log($"[TankCamera] 联机模式 - 追随本地玩家: {target.name}");
             }
         }
-        // 如果没有注册的目标，尝试搜索（单机模式）
-        else if (target == null)
+        // 单机模式：寻找 TankController
+        else if (!NetworkClient.active && target == null)
         {
             findTargetTimer -= Time.deltaTime;
             if (findTargetTimer <= 0f)
@@ -103,6 +84,9 @@ public class TankCamera : MonoBehaviour
             }
             return;
         }
+
+        // 如果没有目标，返回
+        if (target == null) return;
 
         // 处理鼠标输入
         HandleInput();
@@ -156,9 +140,6 @@ public class TankCamera : MonoBehaviour
     /// </summary>
     void FindSinglePlayerTarget()
     {
-        // 仅在单机模式下搜索
-        if (NetworkManager.singleton != null) return;
-
         var tankController = FindAnyObjectByType<TankController>();
         if (tankController != null)
         {
@@ -226,7 +207,6 @@ public class TankCamera : MonoBehaviour
     public void ResetTarget()
     {
         target = null;
-        localPlayerTarget = null;
         findTargetTimer = 0f;
     }
 }
