@@ -36,6 +36,11 @@ public class TankCamera : MonoBehaviour
     private Transform target;
     private Camera mainCamera;
 
+    /// <summary>
+    /// 暴露摄像机引用给 NetworkTankAdapter_Mirror
+    /// </summary>
+    public Camera MainCamera => mainCamera;
+
     void Awake()
     {
         if (inputActionAsset != null)

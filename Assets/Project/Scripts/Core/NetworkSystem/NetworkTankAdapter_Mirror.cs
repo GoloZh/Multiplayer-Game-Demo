@@ -112,22 +112,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         SetupInputSystem();
         SetupAimLayerMask();
 
-        // 优先使用 TankCamera 的摄像机，确保与 Game 视图一致
-        //var tankCamera = FindAnyObjectByType<TankCamera>();
-        var tankCamera = GetComponentInChildren<TankCamera>();
-        //if (tankCamera != null)
-        //{
-        //    mainCamera = tankCamera.GetComponent<Camera>();
-        //}
-        if (tankCamera != null)
-        {
-            mainCamera = tankCamera.GetComponent<Camera>();
-        }
-        // 如果没有 TankCamera，使用 Camera.main
-        if (mainCamera == null)
-        {
-            mainCamera = Camera.main;
-        }
+        // 使用 Camera.main 作为默认值
+        mainCamera = Camera.main;
     }
 
     private void Start()
@@ -138,12 +124,14 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         {
             DisableLegacyInputSystem();
 
-            // 告诉摄像机跟随本地玩家
+            // 告诉摄像机跟随本地玩家，并获取摄像机引用
             var tankCamera = FindAnyObjectByType<TankCamera>();
             if (tankCamera != null)
             {
                 tankCamera.Follow(transform);
-                Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 注册到摄像机");
+                // 使用 TankCamera 的摄像机进行瞄准计算
+                mainCamera = tankCamera.MainCamera;
+                Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 注册到摄像机, mainCamera={mainCamera?.name}");
             }
         }
 
