@@ -51,15 +51,12 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     [SerializeField] private float syncInterval = 0.05f;
     [SerializeField] private float turretLerpSpeed = 10f;
 
+    [Header("开火设置")]
+    [SerializeField] private float fireCooldown = 1.5f;
+
     #endregion
 
     #region 网络同步变量
-
-    [SyncVar]
-    private Vector3 syncPosition;
-
-    [SyncVar]
-    private Quaternion syncRotation;
 
     [SyncVar]
     private float syncTurretYaw;
@@ -95,6 +92,13 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
     private float lastSyncTime;
     private Vector3 aimPoint;
+    private Camera mainCamera;
+
+    // 缓存的输入，用于 FixedUpdate 中执行物理移动
+    private SimpleInput cachedInput;
+
+    // 服务器端开火冷却
+    private float lastFireTime;
 
     #endregion
 
@@ -103,6 +107,7 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     private void Awake()
     {
         SetupInputSystem();
+        mainCamera = Camera.main;
     }
 
     private void Start()
@@ -121,9 +126,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
             syncHealth = health.Health;
             syncAlive = health.Alive;
         }
-
-        syncPosition = transform.position;
-        syncRotation = transform.rotation;
     }
 
     private void Update()
@@ -132,11 +134,34 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
 
         if (isLocalPlayer)
         {
-            UpdateLocalPlayer();
+            UpdateLocalPlayerInput();
         }
         else
         {
-            UpdateRemotePlayer();
+            UpdateRemotePlayerVisuals();
+        }
+    }
+
+    private void FixedUpdate()
+    {
+        if (NetworkManager.singleton == null) return;
+
+        if (isLocalPlayer)
+        {
+            // 客户端预测：本地立即执行物理移动
+            if (movement != null)
+            {
+                movement.ProcessMovement(cachedInput);
+            }
+        }
+        else
+        {
+            // 远程玩家：使用同步输入驱动物理
+            var input = new SimpleInput(syncThrottle, syncSteer, false, false);
+            if (movement != null)
+            {
+                movement.ProcessMovement(input);
+            }
         }
     }
 
@@ -155,36 +180,29 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     #region 本地玩家逻辑
 
     /// <summary>
-    /// 本地玩家更新：处理输入、立即执行、同步状态
+    /// 本地玩家输入更新：读取输入、瞄准、开火、同步状态（物理移动在 FixedUpdate 中执行）
     /// </summary>
-    private void UpdateLocalPlayer()
+    private void UpdateLocalPlayerInput()
     {
-        // 1. 读取输入
-        var input = ReadInput();
+        // 1. 读取输入并缓存（供 FixedUpdate 使用）
+        cachedInput = ReadInput();
 
-        // 2. 立即执行移动（客户端预测）
-        if (movement != null)
-        {
-            movement.ProcessMovement(input);
-        }
-
-        // 3. 计算瞄准点并旋转炮塔
+        // 2. 计算瞄准点并旋转炮塔
         CalculateAimPoint();
         RotateTurretToAimPoint();
 
-        // 4. 处理开火
-        if (fire != null && input.FireTriggered)
+        // 3. 处理开火
+        if (fire != null && cachedInput.FireTriggered)
         {
-            fire.ProcessFire(input);
+            fire.ProcessFire(cachedInput);
             CmdFire();
         }
 
-        // 5. 定期同步到服务器
+        // 4. 定期同步到服务器
         if (Time.time - lastSyncTime >= syncInterval)
         {
-            CmdSyncInput(input.Throttle, input.Steer);
+            CmdSyncInput(cachedInput.Throttle, cachedInput.Steer);
             CmdSyncTurret(turrentBody.localEulerAngles.y, gunBody.localEulerAngles.x);
-            CmdSyncTransform(transform.position, transform.rotation);
             lastSyncTime = Time.time;
         }
     }
@@ -194,17 +212,10 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     #region 远程玩家逻辑
 
     /// <summary>
-    /// 远程玩家更新：使用同步数据驱动
+    /// 远程玩家视觉更新：插值炮塔旋转（物理移动在 FixedUpdate 中执行）
     /// </summary>
-    private void UpdateRemotePlayer()
+    private void UpdateRemotePlayerVisuals()
     {
-        // 使用同步的输入，调用相同的移动逻辑
-        var input = new SimpleInput(syncThrottle, syncSteer, false, false);
-        if (movement != null)
-        {
-            movement.ProcessMovement(input);
-        }
-
         // 插值炮塔旋转
         if (turrentBody != null)
         {
@@ -297,10 +308,13 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     /// </summary>
     private void CalculateAimPoint()
     {
-        Camera cam = Camera.main;
-        if (cam == null) return;
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+            if (mainCamera == null) return;
+        }
 
-        Ray ray = cam.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+        Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
         aimPoint = Physics.Raycast(ray, out RaycastHit hit, rayDistance)
             ? hit.point
             : ray.origin + ray.direction * rayDistance;
@@ -365,22 +379,15 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     }
 
     /// <summary>
-    /// 客户端 -> 服务器：同步位置
-    /// </summary>
-    [Command]
-    void CmdSyncTransform(Vector3 position, Quaternion rotation)
-    {
-        syncPosition = position;
-        syncRotation = rotation;
-    }
-
-    /// <summary>
-    /// 客户端 -> 服务器：请求开火
+    /// 客户端 -> 服务器：请求开火（含服务器端冷却验证）
     /// </summary>
     [Command]
     void CmdFire()
     {
-        // 服务器验证开火（可以在这里检查冷却时间等）
+        // 服务器端冷却检查，防止客户端作弊
+        if (Time.time - lastFireTime < fireCooldown) return;
+        lastFireTime = Time.time;
+
         RpcFireEffect();
     }
 
@@ -448,11 +455,7 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     public override void OnStopServer()
     {
         base.OnStopServer();
-
-        if (gameObject != null)
-        {
-            NetworkServer.Destroy(gameObject);
-        }
+        // Mirror 自动处理游戏对象销毁，无需手动调用 NetworkServer.Destroy
     }
 
     #endregion
