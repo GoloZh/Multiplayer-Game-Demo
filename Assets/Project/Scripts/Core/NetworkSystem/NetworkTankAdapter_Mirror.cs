@@ -111,7 +111,19 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     {
         SetupInputSystem();
         SetupAimLayerMask();
-        mainCamera = Camera.main;
+
+        // 优先使用 TankCamera 的摄像机，确保与 Game 视图一致
+        var tankCamera = FindAnyObjectByType<TankCamera>();
+        if (tankCamera != null)
+        {
+            mainCamera = tankCamera.GetComponent<Camera>();
+        }
+
+        // 如果没有 TankCamera，使用 Camera.main
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
     }
 
     private void Start()
