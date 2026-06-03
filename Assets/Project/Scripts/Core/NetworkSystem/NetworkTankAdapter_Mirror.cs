@@ -335,6 +335,10 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
             : ray.origin + ray.direction * rayDistance;
     }
 
+    // 调试日志计时器
+    private float turretDebugTimer = 0f;
+    private const float TurretDebugInterval = 0.1f;
+
     /// <summary>
     /// 旋转炮塔到瞄准点
     /// </summary>
@@ -368,16 +372,37 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
             gunRotateSpeed * Time.deltaTime
         );
 
-        // 调试日志：显示射线和 FirePoint 位置
-        if (isLocalPlayer && mainCamera != null)
+        // 调试日志：显示射线、炮塔和 FirePoint 位置
+        if (isLocalPlayer)
         {
-            Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
-            Debug.DrawRay(ray.origin, ray.direction * 100f, Color.red);
-            Debug.DrawRay(turrentBody.position, (aimPoint - turrentBody.position).normalized * 50f, Color.green);
-
-            if (firePoint != null)
+            turretDebugTimer -= Time.deltaTime;
+            if (turretDebugTimer <= 0f)
             {
-                Debug.DrawRay(firePoint.position, firePoint.forward * 20f, Color.blue);
+                turretDebugTimer = TurretDebugInterval;
+
+                Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+                string firePointInfo = firePoint != null
+                    ? $"FirePoint: {firePoint.position}, FireDir: {firePoint.forward}"
+                    : "FirePoint: null";
+
+                Debug.Log($"[Turret] aimPoint={aimPoint}, " +
+                          $"rayOrigin={ray.origin}, rayDir={ray.direction}, " +
+                          $"turretPos={turrentBody.position}, " +
+                          $"turretRot={turrentBody.eulerAngles}, " +
+                          $"{firePointInfo}");
+            }
+
+            // Scene 视图调试线
+            if (mainCamera != null)
+            {
+                Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+                Debug.DrawRay(ray.origin, ray.direction * 100f, Color.red);
+                Debug.DrawRay(turrentBody.position, (aimPoint - turrentBody.position).normalized * 50f, Color.green);
+
+                if (firePoint != null)
+                {
+                    Debug.DrawRay(firePoint.position, firePoint.forward * 20f, Color.blue);
+                }
             }
         }
     }
