@@ -120,6 +120,16 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         {
             DisableLegacyInputSystem();
         }
+        else
+        {
+            // 远程玩家：设置为 Kinematic，不参与物理碰撞
+            var rb = GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.isKinematic = true;
+                Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 远程玩家，设置为 Kinematic");
+            }
+        }
 
         if (health != null)
         {
@@ -154,15 +164,8 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
                 movement.ProcessMovement(cachedInput);
             }
         }
-        else
-        {
-            // 远程玩家：使用同步输入驱动物理
-            var input = new SimpleInput(syncThrottle, syncSteer, false, false);
-            if (movement != null)
-            {
-                movement.ProcessMovement(input);
-            }
-        }
+        // 远程玩家：已经是 Kinematic，不需要物理驱动
+        // 位置由 Mirror 的 NetworkTransform 同步
     }
 
     private void OnEnable()
