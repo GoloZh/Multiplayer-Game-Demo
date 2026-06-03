@@ -4,7 +4,7 @@ using UnityEngine.InputSystem;
 
 /// <summary>
 /// 坦克摄像机 - 支持单机和联机模式
-/// 使用 NetworkClient.localPlayer 获取本地玩家
+/// 使用 hasAuthority 确保只追随自己拥有的坦克
 /// </summary>
 public class TankCamera : MonoBehaviour
 {
@@ -27,7 +27,6 @@ public class TankCamera : MonoBehaviour
     [SerializeField] private float maxPitch = 0f;
     [SerializeField] private float minPitch = -30f;
 
-    // 输入相关
     private InputActionMap tankMap;
     private InputAction lookAction;
 
@@ -57,23 +56,11 @@ public class TankCamera : MonoBehaviour
 
     void LateUpdate()
     {
-        // 联机模式：使用 NetworkClient.localPlayer
-        if (NetworkClient.active && NetworkClient.localPlayer != null)
+        if (target == null)
         {
-            Transform localPlayerTransform = NetworkClient.localPlayer.transform;
-            if (target != localPlayerTransform)
-            {
-                target = localPlayerTransform;
-            }
-        }
-        // 单机模式
-        else if (!NetworkClient.active && target == null)
-        {
-            FindSinglePlayerTarget();
+            FindLocalPlayer();
             if (target == null) return;
         }
-
-        if (target == null) return;
 
         HandleInput();
         FollowTarget();
@@ -111,12 +98,34 @@ public class TankCamera : MonoBehaviour
         currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
     }
 
-    void FindSinglePlayerTarget()
+    /// <summary>
+    /// 寻找本地玩家 - 使用 hasAuthority 而非 isLocalPlayer
+    /// </summary>
+    void FindLocalPlayer()
     {
-        var tankController = FindAnyObjectByType<TankController>();
-        if (tankController != null)
+        // 联机模式
+        if (NetworkClient.active)
         {
-            target = tankController.transform;
+            var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+            foreach (var adapter in adapters)
+            {
+                // 使用 hasAuthority 判断是否是自己拥有的坦克
+                if (adapter.hasAuthority)
+                {
+                    target = adapter.transform;
+                    Debug.Log($"[TankCamera] 找到本地玩家: {adapter.name}, hasAuthority={adapter.hasAuthority}, isLocalPlayer={adapter.isLocalPlayer}");
+                    return;
+                }
+            }
+        }
+        else
+        {
+            // 单机模式
+            var tankController = FindAnyObjectByType<TankController>();
+            if (tankController != null)
+            {
+                target = tankController.transform;
+            }
         }
     }
 
