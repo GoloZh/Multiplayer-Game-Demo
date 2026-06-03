@@ -41,6 +41,10 @@ public class TankCamera : MonoBehaviour
     private const float FindTargetInterval = 0.5f;
     private float findTargetTimer;
 
+    // 调试日志计时器
+    private float debugLogTimer = 0f;
+    private const float DebugLogInterval = 1f;
+
     void Awake()
     {
         // 初始化输入系统
@@ -67,10 +71,32 @@ public class TankCamera : MonoBehaviour
         if (NetworkClient.active && NetworkClient.localPlayer != null)
         {
             Transform localPlayerTransform = NetworkClient.localPlayer.transform;
+
+            // 调试日志：每秒输出一次
+            debugLogTimer -= Time.deltaTime;
+            if (debugLogTimer <= 0f)
+            {
+                debugLogTimer = DebugLogInterval;
+                Debug.Log($"[TankCamera] NetworkClient.localPlayer: {localPlayerTransform.name}, " +
+                          $"isLocalPlayer: {NetworkClient.localPlayer.isLocalPlayer}, " +
+                          $"isServer: {NetworkClient.localPlayer.isServer}, " +
+                          $"netId: {NetworkClient.localPlayer.netId}");
+
+                // 列出场景中所有的 NetworkTankAdapter_Mirror
+                var adapters = FindObjectsByType<NetworkTankAdapter_Mirror>(FindObjectsSortMode.None);
+                foreach (var adapter in adapters)
+                {
+                    Debug.Log($"[TankCamera] 发现适配器: {adapter.name}, " +
+                              $"isLocalPlayer: {adapter.isLocalPlayer}, " +
+                              $"isServer: {adapter.isServer}, " +
+                              $"netId: {adapter.netId}");
+                }
+            }
+
             if (target != localPlayerTransform)
             {
                 target = localPlayerTransform;
-                Debug.Log($"[TankCamera] 联机模式 - 追随本地玩家: {target.name}");
+                Debug.Log($"[TankCamera] 联机模式 - 切换追随目标: {target.name}");
             }
         }
         // 单机模式：寻找 TankController
