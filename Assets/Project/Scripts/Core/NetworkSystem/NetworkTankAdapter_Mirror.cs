@@ -107,6 +107,7 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     private void Awake()
     {
         SetupInputSystem();
+        SetupAimLayerMask();
         mainCamera = Camera.main;
     }
 
@@ -310,6 +311,21 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
     private float turretDebugTimer = 0f;
     private const float TurretDebugInterval = 0.5f;
 
+    // 射线遮罩：忽略 Player 层，避免命中自己的坦克或队友的坦克
+    private int aimLayerMask;
+
+    private void SetupAimLayerMask()
+    {
+        // 忽略 Player 层（Layer 6 通常是 Player）
+        aimLayerMask = ~LayerMask.GetMask("Player");
+        // 如果 Player 层不存在，则使用默认遮罩（忽略所有层）
+        if (aimLayerMask == 0)
+        {
+            aimLayerMask = ~0; // 检测所有层
+            Debug.LogWarning("[NetworkTankAdapter] 未找到 Player 层，射线将检测所有层");
+        }
+    }
+
     /// <summary>
     /// 计算瞄准点（不依赖 TankCamera）
     /// </summary>
@@ -326,7 +342,9 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
         }
 
         Ray ray = mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
-        aimPoint = Physics.Raycast(ray, out RaycastHit hit, rayDistance)
+
+        // 使用 LayerMask 忽略 Player 层，避免命中玩家坦克
+        aimPoint = Physics.Raycast(ray, out RaycastHit hit, rayDistance, aimLayerMask)
             ? hit.point
             : ray.origin + ray.direction * rayDistance;
 
