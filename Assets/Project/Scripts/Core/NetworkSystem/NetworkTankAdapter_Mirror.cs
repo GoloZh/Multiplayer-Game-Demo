@@ -146,15 +146,6 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
                 Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 注册到摄像机");
             }
         }
-        else
-        {
-            // 远程玩家：设置为 Kinematic，不参与物理碰撞
-            var rb = GetComponent<Rigidbody>();
-            if (rb != null)
-            {
-                rb.isKinematic = true;
-            }
-        }
 
         if (health != null)
         {
@@ -189,8 +180,15 @@ public class NetworkTankAdapter_Mirror : NetworkBehaviour
                 movement.ProcessMovement(cachedInput);
             }
         }
-        // 远程玩家：已经是 Kinematic，不需要物理驱动
-        // 位置由 Mirror 的 NetworkTransform 同步
+        else
+        {
+            // 远程玩家：使用同步的输入驱动移动
+            var input = new SimpleInput(syncThrottle, syncSteer, false, false);
+            if (movement != null)
+            {
+                movement.ProcessMovement(input);
+            }
+        }
     }
 
     private void OnEnable()
