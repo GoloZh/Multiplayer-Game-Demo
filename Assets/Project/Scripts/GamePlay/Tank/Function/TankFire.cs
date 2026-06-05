@@ -28,6 +28,13 @@ public class TankFire : MonoBehaviour
         Fire(aimPoint);
     }
 
+    //服务器调用（开火已由客户端确认）
+    public void ProcessFireServer(Vector3 aimPoint)
+    {
+        if (!CanFire()) return;
+        Fire(aimPoint);
+    }
+
     //开火状态
     private bool CanFire()
     {
