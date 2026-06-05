@@ -21,6 +21,7 @@ public class TankCamera : MonoBehaviour
 
     [Header("瞄准设置")]
     [SerializeField] private float rayDistance = 1000f;
+    [SerializeField] private LayerMask aimExcludeLayers;
 
     private float currentYaw;
     private float currentPitch;
@@ -70,8 +71,8 @@ public class TankCamera : MonoBehaviour
         Ray ray = mainCamera.ScreenPointToRay(
             new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
 
-        // 排除 Player 层 (layer 7)，防止射线打到自己的坦克
-        int mask = ~(1 << 7);
+        // 排除指定层，防止射线打到自己的坦克
+        int mask = ~aimExcludeLayers;
         if (Physics.Raycast(ray, out RaycastHit hit, rayDistance, mask))
             return hit.point;
 
