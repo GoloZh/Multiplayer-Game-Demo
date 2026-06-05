@@ -1,4 +1,5 @@
 using UnityEngine;
+using Mirror;
 
 public class TankFire : MonoBehaviour
 {
@@ -41,7 +42,7 @@ public class TankFire : MonoBehaviour
         return Time.time - lastFireTime >= config.fireCooldown; //
     }
 
-    //射击方法
+    //射击方法（服务器调用）
     private void Fire(Vector3 targetPoint)
     {
         lastFireTime = Time.time;
@@ -51,7 +52,7 @@ public class TankFire : MonoBehaviour
 
         Debug.Log($"开火!方向 : {fireDir}");
 
-        //在这里生成弹丸
+        //在服务器上生成弹丸并同步到所有客户端
         if (projectilePrefab != null)
         {
             GameObject obj = Instantiate(projectilePrefab, firePoint.position, Quaternion.LookRotation(fireDir));
@@ -60,6 +61,8 @@ public class TankFire : MonoBehaviour
             {
                 proj.Initialize(fireDir, config.projectileSpeed, config.fireDamage, config.fireRange);
             }
+            //同步到所有客户端
+            NetworkServer.Spawn(obj);
         }
     }
 
