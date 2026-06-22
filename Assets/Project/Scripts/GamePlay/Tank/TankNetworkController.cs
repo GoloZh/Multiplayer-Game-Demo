@@ -52,7 +52,8 @@ public class TankNetworkController : NetworkBehaviour
         // 服务器处理开火
         if (fireTriggered)
         {
-            fire.ProcessFireServer(aimPoint);
+            //调用目标点及id，通过connectionTOClient.connectionID
+            fire.ProcessFireServer(aimPoint,connectionToClient.connectionId);
         }
     }
 }

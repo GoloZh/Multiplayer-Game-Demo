@@ -17,7 +17,9 @@
 | `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs` | 新建  | Mirror 网络适配器    |
 | `Assets/Project/Scripts/Core/NetworkSystem/NetworkDebugUI_Mirror.cs`     | 新建  | Mirror 调试 UI    |
 | `Assets/Project/Scripts/Core/NetworkSystem/TankNetworkManager.cs`        | 新建  | 自定义 NetworkManager（控制生成位置） |
-| `Assets/Project/Prefabs/Tank.prefab`                                     | 修改  | 添加 Mirror 组件    |
+| `Assets/Project/Scripts/GamePlay/Tank/TankCamera.cs`                     | 修改  | 支持网络模式，自动寻找本地玩家 |
+| `Assets/Project/Prefabs/Tank_SinglePlayer.prefab`                        | 新建  | 单机模式预制体（无网络组件） |
+| `Assets/Project/Prefabs/Tank_Network.prefab`                             | 新建  | 联机模式预制体（有网络组件） |
 | `Assets/Scenes/SampleScene.unity`                                        | 修改  | 配置 Mirror 网络管理器 |
 
 ***
@@ -629,53 +631,60 @@ git commit -m "feat(debug): add NetworkDebugUI_Mirror for network testing"
 
 ***
 
-### Task 6: 配置 Tank 预制体
+### Task 6: 配置 Tank 预制体（两个版本）
 
 **Files:**
 
-- 修改: `Assets/Project/Prefabs/Tank.prefab`
+- 修改: `Assets/Project/Prefabs/Tank.prefab` → 重命名为 `Tank_SinglePlayer.prefab`
+- 创建: `Assets/Project/Prefabs/Tank_Network.prefab`
 
-- [ ] **Step 1: 打开 Tank 预制体**
+- [ ] **Step 1: 创建单机模式预制体**
 1. 在 Project 窗口找到 `Assets/Project/Prefabs/Tank.prefab`
+2. 复制并重命名为 `Tank_SinglePlayer.prefab`
+3. 双击 `Tank_SinglePlayer.prefab` 进入编辑模式
+4. 确保以下组件**启用**：
+   - `TankController`
+   - `TankInputSystem`
+   - `TankMovement`
+   - `TankTurrent`
+   - `TankFire`
+   - `TankHealth`
+5. 确保以下组件**不存在**（如果有就删除）：
+   - `NetworkIdentity`
+   - `NetworkTransformHybrid`
+   - `NetworkTankAdapter_Mirror`
+6. 保存预制体
 
-2. 双击进入编辑模式
-- [ ] **Step 2: 添加 Mirror 组件**
-
-在 Inspector 中点击 "Add Component"，添加以下组件：
-
-1. `NetworkIdentity`
-
-2. `NetworkTransformHybrid`（注意：不是 NetworkTransform）
-- [ ] **Step 3: 添加 NetworkTankAdapter\_Mirror**
-1. 添加 `NetworkTankAdapter_Mirror` 组件
-
-2. 设置字段：
-   
+- [ ] **Step 2: 创建联机模式预制体**
+1. 在 Project 窗口找到 `Tank_SinglePlayer.prefab`
+2. 复制并重命名为 `Tank_Network.prefab`
+3. 双击 `Tank_Network.prefab` 进入编辑模式
+4. 添加 Mirror 组件：
+   - `NetworkIdentity`
+   - `NetworkTransformHybrid`（注意：不是 NetworkTransform）
+5. 添加 `NetworkTankAdapter_Mirror` 组件
+6. 设置 `NetworkTankAdapter_Mirror` 字段：
    - **Movement**: 拖入 TankMovement 组件
-   
    - **Turrent**: 拖入 TankTurrent 组件
-   
    - **Fire**: 拖入 TankFire 组件
-   
    - **Health**: 拖入 TankHealth 组件
-   
    - **Input Action Asset**: 拖入 InputSystem\_Actions 资产
-- [ ] **Step 4: 配置 NetworkTransformHybrid**
-1. 选择 `NetworkTransformHybrid` 组件
+7. 配置 `NetworkTransformHybrid`：
+   - 勾选 "Sync Position" 和 "Sync Rotation"
+   - 设置 "Interpolate Speed" 为 15
+8. 保存预制体
 
-2. 勾选 "Sync Position" 和 "Sync Rotation"
+- [ ] **Step 3: 验证预制体**
 
-3. 设置 "Interpolate Speed" 为 15
-- [ ] **Step 5: 保存预制体**
-1. 在 Inspector 顶部点击 "Overrides"
+检查两个预制体的区别：
 
-2. 点击 "Apply All"
-- [ ] **Step 6: 提交**
+| 预制体 | 网络组件 | 本地输入 |
+|--------|---------|---------|
+| Tank_SinglePlayer | ❌ 无 | ✅ TankController + TankInputSystem |
+| Tank_Network | ✅ NetworkIdentity + NetworkTransformHybrid + NetworkTankAdapter_Mirror | ❌ 联机时禁用 |
 
-```bash
-git add Assets/Project/Prefabs/Tank.prefab
-git commit -m "feat(prefab): configure Tank prefab for Mirror networking"
-```
+- [ ] **Step 4: 删除原 Tank.prefab（可选）**
+如果不再需要原版 Tank.prefab，可以删除它。或者保留作为备份。
 
 ***
 
@@ -700,7 +709,7 @@ git commit -m "feat(prefab): configure Tank prefab for Mirror networking"
 
 4. 设置 `TankNetworkManager` 组件：
    
-   - **Player Prefab**: 拖入 Tank 预制体
+   - **Player Prefab**: 拖入 `Tank_Network.prefab`（联机版本）
    
    - **Spawn Points**: 可以留空（使用默认生成位置）或添加生成点
 - [ ] **Step 3: 创建调试 UI**
@@ -727,9 +736,10 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 - 无（测试任务）
 
 - [ ] **Step 1: 测试单机模式**
-1. 把 Tank 预制体拖入场景（不要通过 NetworkManager 生成）
-2. 点击 Play
-3. 测试移动（WASD）和开火
+1. 把 `Tank_SinglePlayer.prefab` 拖入场景（不要通过 NetworkManager 生成）
+2. 确保场景中的 `NetworkManager` 物体**禁用**或**删除**
+3. 点击 Play
+4. 测试移动（WASD）和开火
 4. 验证 TankController 和 TankInputSystem 正常工作
 - [ ] **Step 2: 验证预期行为**
 
@@ -785,6 +795,237 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 
 ***
 
+### Task 10: 修复 Client 输入问题
+
+**问题描述：**
+- 房主可以正常移动、转向、开火
+- Client 无法移动、转向、开火
+
+**Files:**
+- 修改: `Assets/Project/Scripts/Core/NetworkSystem/NetworkTankAdapter_Mirror.cs`
+- 修改: `Assets/Project/Scripts/GamePlay/Tank/TankCamera.cs`
+
+- [ ] **Step 1: 添加调试日志**
+
+在 `NetworkTankAdapter_Mirror.cs` 的 `Start()` 方法中添加详细调试信息：
+
+```csharp
+private void Start()
+{
+    // 详细调试信息
+    Debug.Log($"[NetworkTankAdapter] {gameObject.name} 启动");
+    Debug.Log($"  - isLocalPlayer: {isLocalPlayer}");
+    Debug.Log($"  - isServer: {isServer}");
+    Debug.Log($"  - connectionId: {connectionToClient?.connectionId}");
+    Debug.Log($"  - inputActionAsset: {inputActionAsset != null}");
+    Debug.Log($"  - isSetup: {isSetup}");
+    
+    // 单机模式：直接返回
+    if (NetworkManager.singleton == null)
+    {
+        return;
+    }
+    
+    // 联机模式：禁用旧的输入系统
+    if (isLocalPlayer)
+    {
+        DisableLegacyInputSystem();
+        Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 本地玩家，已禁用旧输入系统");
+    }
+    else
+    {
+        Debug.Log($"[NetworkTankAdapter] {gameObject.name} - 远程玩家，保持禁用输入");
+    }
+    
+    // 初始化网络同步变量
+    if (health != null)
+    {
+        syncHealth = health.Health;
+        syncAlive = health.Alive;
+    }
+}
+```
+
+- [ ] **Step 2: 在 Update() 中添加调试**
+
+```csharp
+private void Update()
+{
+    // 单机模式：直接返回
+    if (NetworkManager.singleton == null) return;
+    
+    // 联机模式：只有本地玩家处理输入
+    if (!isLocalPlayer)
+    {
+        return;
+    }
+    
+    // 检查输入系统是否就绪
+    if (!isSetup)
+    {
+        Debug.LogError($"[NetworkTankAdapter] {gameObject.name} - 输入系统未就绪!");
+        return;
+    }
+    
+    // 读取并处理输入
+    var input = ReadInput();
+    ProcessInput(input);
+}
+```
+
+- [ ] **Step 3: 修改 TankCamera 支持网络模式**
+
+修改 `TankCamera.cs`，让它自动寻找本地玩家的坦克：
+
+```csharp
+using Mirror;
+using UnityEngine;
+
+/// <summary>
+/// 坦克摄像机 - 支持单机和联机模式
+/// </summary>
+public class TankCamera : MonoBehaviour
+{
+    [Header("跟随设置")]
+    [SerializeField] private Vector3 offset = new Vector3(0, 5, -10);
+    [SerializeField] private float smoothSpeed = 5f;
+    [SerializeField] private float rotationSpeed = 3f;
+    
+    [Header("瞄准设置")]
+    [SerializeField] private float rayDistance = 1000f;
+    
+    private Transform target;
+    private Camera mainCamera;
+    
+    void Awake()
+    {
+        mainCamera = GetComponent<Camera>();
+        if (mainCamera == null)
+        {
+            mainCamera = Camera.main;
+        }
+    }
+    
+    void Start()
+    {
+        // 寻找跟随目标
+        FindTarget();
+    }
+    
+    void LateUpdate()
+    {
+        // 如果没有目标，重新寻找
+        if (target == null)
+        {
+            FindTarget();
+            return;
+        }
+        
+        // 跟随目标
+        FollowTarget();
+    }
+    
+    /// <summary>
+    /// 寻找跟随目标
+    /// </summary>
+    void FindTarget()
+    {
+        // 检测是否是联机模式
+        if (NetworkManager.singleton != null)
+        {
+            // 联机模式：寻找本地玩家的坦克
+            var tanks = FindObjectsOfType<NetworkTankAdapter_Mirror>();
+            foreach (var tank in tanks)
+            {
+                if (tank.isLocalPlayer)
+                {
+                    target = tank.transform;
+                    Debug.Log($"[TankCamera] 联机模式 - 跟随本地玩家: {tank.name}");
+                    return;
+                }
+            }
+        }
+        else
+        {
+            // 单机模式：寻找本地坦克
+            var tankController = FindObjectOfType<TankController>();
+            if (tankController != null)
+            {
+                target = tankController.transform;
+                Debug.Log($"[TankCamera] 单机模式 - 跟随坦克: {tankController.name}");
+            }
+        }
+    }
+    
+    /// <summary>
+    /// 跟随目标
+    /// </summary>
+    void FollowTarget()
+    {
+        // 计算目标位置
+        Vector3 desiredPosition = target.position + target.TransformDirection(offset);
+        
+        // 平滑移动
+        Vector3 smoothedPosition = Vector3.Lerp(transform.position, desiredPosition, smoothSpeed * Time.deltaTime);
+        transform.position = smoothedPosition;
+        
+        // 看向目标
+        Vector3 lookDirection = target.position - transform.position;
+        if (lookDirection.magnitude > 0.1f)
+        {
+            Quaternion targetRotation = Quaternion.LookRotation(lookDirection);
+            transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, rotationSpeed * Time.deltaTime);
+        }
+    }
+    
+    /// <summary>
+    /// 获取摄像机中心射线（供瞄准使用）
+    /// </summary>
+    public Ray GetCenterRay()
+    {
+        if (mainCamera != null)
+        {
+            return mainCamera.ScreenPointToRay(new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
+        }
+        return new Ray(transform.position, transform.forward);
+    }
+    
+    /// <summary>
+    /// 获取瞄准点
+    /// </summary>
+    public Vector3 GetAimPoint()
+    {
+        Ray ray = GetCenterRay();
+        if (Physics.Raycast(ray, out RaycastHit hit, rayDistance))
+        {
+            return hit.point;
+        }
+        return ray.origin + ray.direction * rayDistance;
+    }
+}
+```
+
+- [ ] **Step 4: 测试并查看日志**
+
+1. 房主创建房间
+2. Client 加入房间
+3. 查看 Console 日志
+4. 根据日志判断问题：
+   - 如果 `isLocalPlayer: False` → 检查 TankNetworkManager
+   - 如果 `InputActionAsset is missing!` → 在 Inspector 中设置
+   - 如果 `Input actions not found!` → 检查 Action Map 名称
+
+- [ ] **Step 5: 根据日志修复问题**
+
+根据日志输出，修复相应的问题：
+- 确保 Client 的 `isLocalPlayer` 是 `True`
+- 确保 `InputActionAsset` 已正确设置
+- 确保 Input System 的 Action Map 名称是 "Tank"
+
+***
+
+## 总结
+
 ## 总结
 
 这个计划将 TankDemo 从 Photon Fusion 迁移到 Mirror 网络框架：
@@ -794,10 +1035,11 @@ git commit -m "feat(scene): configure scene for Mirror networking"
 3. **创建 NetworkTankAdapter\_Mirror** - 核心网络适配器
 4. **创建 TankNetworkManager** - 自定义 NetworkManager（控制生成位置）
 5. **创建 NetworkDebugUI\_Mirror** - 调试 UI
-6. **配置 Tank 预制体** - 添加 Mirror 组件
+6. **配置 Tank 预制体（两个版本）** - 创建单机和联机两个预制体
 7. **配置场景** - 设置 TankNetworkManager
 8. **测试单机模式** - 验证本地功能
 9. **测试联机模式** - 验证网络功能
+10. **修复 Client 输入问题** - 调试并修复 Client 无法操作的问题
 
 **关键优势：**
 

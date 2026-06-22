@@ -41,13 +41,31 @@ public class TankCamera : MonoBehaviour
     /// </summary>
     public void ProcessCamera(ITankinput input)
     {
+
+        HandleInput(input);
+        HandlePosition();
+        MouseVisualable(input);
+    }
+
+    /// <summary>
+    /// 处理输入问题
+    /// </summary>
+    /// <param name="input"></param>
+    private void HandleInput(ITankinput input)
+    {
         if (input == null || mainCamera == null) return;
 
         // 处理鼠标输入
         currentYaw += input.LookInput.x * mouseSensitivityX;
         currentPitch -= input.LookInput.y * mouseSensitivityY;
         currentPitch = Mathf.Clamp(currentPitch, minPitch, maxPitch);
+    }
 
+    /// <summary>
+    /// 处理相机的位置及旋转
+    /// </summary>
+    private void HandlePosition()
+    {
         // 计算摄像机位置和旋转
         Quaternion rotation = Quaternion.Euler(currentPitch, currentYaw, 0);
         Vector3 targetPosition = transform.position + rotation * offset;
@@ -60,6 +78,7 @@ public class TankCamera : MonoBehaviour
             mainCamera.transform.rotation, rotation,
             rotationSmoothSpeed * Time.deltaTime);
     }
+
 
     /// <summary>
     /// 控制器调用，获取屏幕中心瞄准点
@@ -89,4 +108,23 @@ public class TankCamera : MonoBehaviour
                 new Vector3(Screen.width / 2f, Screen.height / 2f, 0));
         return new Ray(transform.position, transform.forward);
     }
+
+    /// <summary>
+    /// 隐藏鼠标与显示鼠标
+    /// </summary>
+    /// <param name="input"></param>
+    private void MouseVisualable(ITankinput input)
+    {
+        if (input.isVisualable)
+        {
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+        else
+        {
+            Cursor.visible = false;
+            Cursor.lockState = CursorLockMode.Locked;
+        }
+    }
+
 }

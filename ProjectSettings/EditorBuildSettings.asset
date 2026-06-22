@@ -1,0 +1,17 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/Project/Scenes/MainMenu.unity
+    guid: 7d7d094af792cbe44bfdda7f6ef64126
+  - enabled: 1
+    path: Assets/Project/Scenes/Battle_01.unity
+    guid: 6357f7555507e4a4e862d34e6f77661b
+  m_configObjects:
+    com.unity.addressableassets: {fileID: 11400000, guid: 1e6c94300464a3542b4bd5d5b9087065,
+      type: 2}
+  m_UseUCBPForAssetBundles: 0

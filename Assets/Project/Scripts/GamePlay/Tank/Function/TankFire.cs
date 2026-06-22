@@ -8,8 +8,6 @@ public class TankFire : MonoBehaviour
     [SerializeField] private TankConfig config;
     [SerializeField] private GameObject projectilePrefab; //弹丸预制体
 
-
-
     private float lastFireTime; //上一次的开火时间
 
     private void Awake()
@@ -21,19 +19,19 @@ public class TankFire : MonoBehaviour
         }
     }
 
-    public void ProcessFire(ITankinput input, Vector3 aimPoint)
+    public void ProcessFire(ITankinput input, Vector3 aimPoint,int attackerID)
     {
         if (input == null) return;    //如果输入为空，退出
         if (!input.FireTriggered) return;   //如果刚开过火，退出
         if (!CanFire()) return;         //如果不能开火直接退出
-        Fire(aimPoint);
+        Fire(aimPoint,attackerID);
     }
 
     //服务器调用（开火已由客户端确认）
-    public void ProcessFireServer(Vector3 aimPoint)
+    public void ProcessFireServer(Vector3 aimPoint,int attackerID)
     {
         if (!CanFire()) return;
-        Fire(aimPoint);
+        Fire(aimPoint,attackerID);
     }
 
     //开火状态
@@ -43,7 +41,7 @@ public class TankFire : MonoBehaviour
     }
 
     //射击方法（服务器调用）
-    private void Fire(Vector3 targetPoint)
+    private void Fire(Vector3 targetPoint,int attackerID)
     {
         lastFireTime = Time.time;
 
@@ -59,7 +57,7 @@ public class TankFire : MonoBehaviour
             Projectile proj = obj.GetComponent<Projectile>();
             if (proj != null)
             {
-                proj.Initialize(fireDir, config.projectileSpeed, config.fireDamage, config.fireRange);
+                proj.Initialize(fireDir, config.projectileSpeed, config.fireDamage, config.fireRange,attackerID);
             }
             //同步到所有客户端
             NetworkServer.Spawn(obj);

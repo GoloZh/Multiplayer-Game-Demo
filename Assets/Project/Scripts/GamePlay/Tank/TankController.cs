@@ -34,7 +34,7 @@ public class TankController : MonoBehaviour
         turrent.ProcessTurrentRotation(aimPoint);
 
         // 3. 开火
-        fire.ProcessFire(input, aimPoint);
+        fire.ProcessFire(input, aimPoint,0);
     }
 
     private void FixedUpdate()

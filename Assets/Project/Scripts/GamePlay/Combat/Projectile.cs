@@ -12,13 +12,25 @@ public class Projectile : NetworkBehaviour
     private Vector3 startPosition;
     private Vector3 direction;
     private bool isActive;
+    //存储攻击者的ConnectionID
+    private int attackerConnectionID;
 
     [Header("特效")]
     [SerializeField] private TrailRenderer trail;
 
+    [Header("命中特效")]
+    [SerializeField] private GameObject hitEffectPrefab;
+
+
+    
+
+
+
+
+
 
     //初始化方法（服务器调用后同步到客户端）
-    public void Initialize(Vector3 dir, float spd, float dmg, float dist)
+    public void Initialize(Vector3 dir, float spd, float dmg, float dist, int attackerID)
     {
         direction = dir.normalized;
         speed = spd;
@@ -26,6 +38,7 @@ public class Projectile : NetworkBehaviour
         maxDistance = dist;
         startPosition = transform.position;
         isActive = true;
+        attackerConnectionID = attackerID;
         if (trail != null) trail.Clear();
     }
 
@@ -60,10 +73,21 @@ public class Projectile : NetworkBehaviour
         IDamageable target = hit.collider.GetComponentInParent<IDamageable>(); //获得弹丸触碰到的物体的idamage组件
         if (target != null)
         {
-            target.TakeDamage(damage); //造成相应的伤害
+            target.TakeDamage(damage,attackerConnectionID); //造成相应的伤害
         }
 
         //TODO:在这里加命中特效
+        if (hitEffectPrefab != null && HitEffectSpawner.Instance != null)
+        {
+            HitEffectSpawner.Instance.SpawnEffect(hit.point, hit.normal);
+        }
+
+       
         NetworkServer.Destroy(gameObject);
     }
+
+
+
+
+
 }
