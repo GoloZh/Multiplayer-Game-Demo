@@ -98,6 +98,17 @@ public class TankHealth : NetworkBehaviour,IDamageable
         //事件在两种模式下都触发
         OnTankDeath?.Invoke(ownerConnectionID, killerConnectionID);
 
+        // 通过 EventSystem 发布死亡事件（解耦）
+        if (GameEventSystem.Instance != null)
+        {
+            GameEventSystem.Instance.Publish(new TankDeathEvent
+            {
+                VictimID = ownerConnectionID,
+                KillerID = killerConnectionID,
+                DeathPosition = transform.position
+            });
+        }
+
         if (NetworkServer.active)
         {
             DieRpc();
@@ -106,7 +117,6 @@ public class TankHealth : NetworkBehaviour,IDamageable
         {
             DieLocal();
         }
-        //后续死亡效果添加
     }
 
     //ClientRpc:通知所有客户端执行死亡逻辑

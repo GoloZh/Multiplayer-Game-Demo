@@ -104,7 +104,9 @@ public class TankMovement : MonoBehaviour
     private void CheckGorund()
     {
         isGrounded = Physics.Raycast(transform.position + Vector3.up * 0.1f, Vector3.down, groundCheckDistance, LayerMask.GetMask("Ground"));
+#if UNITY_EDITOR
         Debug.DrawRay(transform.position + Vector3.up * 0.1f, Vector3.down * groundCheckDistance, isGrounded ? Color.green : Color.red);
+#endif
     }
 
     //适配阻力

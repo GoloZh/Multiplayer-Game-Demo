@@ -28,7 +28,7 @@ public class FreeForAllMode : NetworkBehaviour
 
 
 
-    private float lastSyncTime = 0f;
+    [System.NonSerialized] private float lastSyncTime = 0f;
 
     #region 生命周期方法
     private void Start()
@@ -199,8 +199,16 @@ public class FreeForAllMode : NetworkBehaviour
         if (NetworkServer.active)
         {
             // 联机模式：通过 connectionId 查找
-            if (NetworkServer.connections.TryGetValue(connectionId, out var conn))
-                tankHealth = conn.identity.GetComponent<TankHealth>();
+            // 注意：NetworkServer.connections 不包含 host 的 LocalConnection
+            // 需要遍历所有已 Spawn 的玩家对象
+            foreach (var identity in NetworkServer.spawned.Values)
+            {
+                if (identity.connectionToClient != null && identity.connectionToClient.connectionId == connectionId)
+                {
+                    tankHealth = identity.GetComponent<TankHealth>();
+                    break;
+                }
+            }
         }
         else
         {

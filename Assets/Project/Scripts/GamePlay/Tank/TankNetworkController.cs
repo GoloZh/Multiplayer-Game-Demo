@@ -28,13 +28,33 @@ public class TankNetworkController : NetworkBehaviour
         camera.ProcessCamera(input);
     }
 
+    // 优化：记录上次发送的输入，只在变化时发送
+    private float lastThrottle, lastSteer;
+    private bool lastFireTriggered;
+    private Vector3 lastAimPoint;
+    private const float INPUT_THRESHOLD = 0.01f;
+
     private void FixedUpdate()
     {
         if (!isLocalPlayer) return;
 
-        // 读取本地输入，发送到服务器
         Vector3 aimPoint = camera.GetAimPoint();
-        CmdSendInput(input.Throttle, input.Steer, input.FireTriggered, aimPoint);
+
+        // 只在输入有变化时发送 Command，减少网络流量
+        bool inputChanged =
+            Mathf.Abs(input.Throttle - lastThrottle) > INPUT_THRESHOLD ||
+            Mathf.Abs(input.Steer - lastSteer) > INPUT_THRESHOLD ||
+            input.FireTriggered != lastFireTriggered ||
+            Vector3.Distance(aimPoint, lastAimPoint) > 0.1f;
+
+        if (inputChanged || input.FireTriggered)
+        {
+            CmdSendInput(input.Throttle, input.Steer, input.FireTriggered, aimPoint);
+            lastThrottle = input.Throttle;
+            lastSteer = input.Steer;
+            lastFireTriggered = input.FireTriggered;
+            lastAimPoint = aimPoint;
+        }
     }
 
     /// <summary>
